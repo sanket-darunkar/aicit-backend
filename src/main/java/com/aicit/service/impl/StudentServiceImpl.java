@@ -97,6 +97,7 @@ public class StudentServiceImpl implements StudentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PagedResponse<StudentResponse> list(Long instituteId, String search,
                                                 String statusStr, int page, int size) {
         String statusParam = (statusStr != null && !statusStr.isBlank()) ? statusStr.toUpperCase() : null;
@@ -107,6 +108,7 @@ public class StudentServiceImpl implements StudentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public StudentResponse getById(Long instituteId, Long studentId) {
         return StudentResponse.from(findOrThrow(instituteId, studentId));
     }
@@ -151,6 +153,7 @@ public class StudentServiceImpl implements StudentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public byte[] getPhoto(Long instituteId, Long studentId) {
         return findOrThrow(instituteId, studentId).getPhotoData();
     }
@@ -158,6 +161,7 @@ public class StudentServiceImpl implements StudentService {
     // ── Admin platform-wide ──────────────────────────────────
 
     @Override
+    @Transactional(readOnly = true)
     public PagedResponse<StudentResponse> listAll(String search, Long filterInstituteId,
                                                    int page, int size) {
         String searchParam = StringUtils.hasText(search) ? search : null;
@@ -167,6 +171,7 @@ public class StudentServiceImpl implements StudentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public StudentResponse adminGetById(Long studentId) {
         return StudentResponse.from(studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student", studentId)));
