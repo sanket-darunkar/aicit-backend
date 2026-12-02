@@ -88,6 +88,7 @@ public class InstituteServiceImpl implements InstituteService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PagedResponse<InstituteResponse> listAll(Institute.Status status, String search,
                                                      int page, int size) {
         String statusStr = (status != null) ? status.name() : null;
@@ -98,6 +99,7 @@ public class InstituteServiceImpl implements InstituteService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public InstituteResponse getById(Long id) {
         return InstituteResponse.from(findOrThrow(id));
     }

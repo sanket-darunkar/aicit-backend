@@ -19,6 +19,15 @@ public interface CertificateBatchRepository extends JpaRepository<CertificateBat
     /** Institute-scoped lookups — data fence enforced */
     Optional<CertificateBatch> findByIdAndInstituteId(Long id, Long instituteId);
 
+    // ── Dashboard status breakdowns (single GROUP BY instead of N count queries) ──
+    /** Batches per payment status, platform-wide. Returns [paymentStatus, count] rows. */
+    @Query("SELECT b.paymentStatus, COUNT(b) FROM CertificateBatch b GROUP BY b.paymentStatus")
+    List<Object[]> countGroupByPaymentStatus();
+
+    /** Batches per payment status for one institute. Returns [paymentStatus, count] rows. */
+    @Query("SELECT b.paymentStatus, COUNT(b) FROM CertificateBatch b WHERE b.institute.id = :instituteId GROUP BY b.paymentStatus")
+    List<Object[]> countByInstituteGroupByPaymentStatus(@Param("instituteId") Long instituteId);
+
     /** Max batch code for a year prefix, to generate the next sequential code */
     @Query("SELECT b.batchCode FROM CertificateBatch b WHERE b.batchCode LIKE :prefix%")
     List<String> findBatchCodesByPrefix(@Param("prefix") String prefix);

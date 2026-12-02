@@ -18,6 +18,11 @@ public interface InstituteRepository extends JpaRepository<Institute, Long> {
     boolean existsByInstituteCode(String code);
     long countByStatus(Institute.Status status);
 
+    // ── Dashboard status breakdown (single GROUP BY instead of N count queries) ──
+    /** Institutes per status. Returns [status, count] rows. */
+    @Query("SELECT i.status, COUNT(i) FROM Institute i GROUP BY i.status")
+    java.util.List<Object[]> countGroupByStatus();
+
     /**
      * Highest numeric suffix currently used by any AICIT-INST-#### code.
      * Used to generate the next code safely — count() is unsafe because it

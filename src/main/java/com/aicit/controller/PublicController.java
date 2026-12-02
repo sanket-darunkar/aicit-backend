@@ -24,6 +24,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -112,7 +113,10 @@ public class PublicController {
     public ResponseEntity<ApiResponse<List<CourseResponse>>> getCourses() {
         List<CourseResponse> courses = courseRepository.findByIsActiveTrueOrderByNameAsc()
                 .stream().map(CourseResponse::from).toList();
-        return ResponseEntity.ok(ApiResponse.success("Courses retrieved", courses));
+        // Course catalog changes rarely — let browsers/CDNs cache for 5 min.
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=300")
+                .body(ApiResponse.success("Courses retrieved", courses));
     }
 
     @GetMapping("/courses/search")
@@ -172,7 +176,10 @@ public class PublicController {
             "totalStudents",     studentRepository.count(),
             "totalCertificates", certificateRepository.countByStatus(Certificate.Status.ISSUED)
         );
-        return ResponseEntity.ok(ApiResponse.success("Stats retrieved", stats));
+        // Platform stats change slowly — cache for 2 minutes; avoids 3 COUNT queries per page load.
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=120")
+                .body(ApiResponse.success("Stats retrieved", stats));
     }
 
     // ── Contact Form ──────────────────────────────────────────

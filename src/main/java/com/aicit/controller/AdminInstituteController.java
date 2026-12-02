@@ -36,19 +36,37 @@ public class AdminInstituteController {
     private final InstituteRepository  instituteRepository;
     private final StudentRepository    studentRepository;
     private final CertificateRepository certificateRepository;
+    private final com.aicit.repository.CertificateBatchRepository certificateBatchRepository;
 
     // ── Dashboard Stats ───────────────────────────────────────
     @GetMapping("/dashboard/stats")
     @Operation(summary = "Admin dashboard statistics")
-    public ResponseEntity<ApiResponse<java.util.Map<String, Long>>> getDashboardStats() {
-        java.util.Map<String, Long> stats = new java.util.LinkedHashMap<>();
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> getDashboardStats() {
+        java.util.Map<String, Object> stats = new java.util.LinkedHashMap<>();
         stats.put("pendingApplications",  instituteRepository.countByStatus(Institute.Status.PENDING_REVIEW));
         stats.put("approvedInstitutes",   instituteRepository.countByStatus(Institute.Status.APPROVED));
         stats.put("suspendedInstitutes",  instituteRepository.countByStatus(Institute.Status.SUSPENDED));
         stats.put("totalStudents",        studentRepository.count());
         stats.put("pendingCertificates",  certificateRepository.countByStatus(Certificate.Status.REQUESTED));
         stats.put("issuedCertificates",   certificateRepository.countByStatus(Certificate.Status.ISSUED));
+
+        // Status breakdowns via a single GROUP BY each — replaces the 16
+        // fan-out list requests (size=1) the dashboard previously made.
+        stats.put("certStatusCounts",        toCountMap(certificateRepository.countGroupByStatus()));
+        stats.put("instituteStatusCounts",   toCountMap(instituteRepository.countGroupByStatus()));
+        stats.put("batchPaymentStatusCounts", toCountMap(certificateBatchRepository.countGroupByPaymentStatus()));
+
         return ResponseEntity.ok(ApiResponse.success("Stats retrieved", stats));
+    }
+
+    /** Maps [enum, count] rows to a name -> count map. */
+    private java.util.Map<String, Long> toCountMap(java.util.List<Object[]> rows) {
+        java.util.Map<String, Long> map = new java.util.LinkedHashMap<>();
+        for (Object[] row : rows) {
+            map.put(String.valueOf(row[0]), (Long) row[1]);
+        }
+        return map;
     }
 
     // ── Institutes ────────────────────────────────────────────

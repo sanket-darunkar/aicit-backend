@@ -27,6 +27,15 @@ public interface CertificateRepository extends JpaRepository<Certificate, Long> 
     long countByInstituteIdAndStatus(Long instituteId, Certificate.Status status);
     long countByStatus(Certificate.Status status);
 
+    // ── Dashboard status breakdowns (single GROUP BY instead of N count queries) ──
+    /** Certificates per status, platform-wide. Returns [status, count] rows. */
+    @Query("SELECT c.status, COUNT(c) FROM Certificate c GROUP BY c.status")
+    List<Object[]> countGroupByStatus();
+
+    /** Certificates per status for one institute. Returns [status, count] rows. */
+    @Query("SELECT c.status, COUNT(c) FROM Certificate c WHERE c.institute.id = :instituteId GROUP BY c.status")
+    List<Object[]> countByInstituteGroupByStatus(@Param("instituteId") Long instituteId);
+
     // Duplicate check — active certs for same student + course
     @Query("SELECT c FROM Certificate c WHERE c.student.id = :studentId AND c.course.id = :courseId " +
            "AND c.status NOT IN :excludedStatuses")

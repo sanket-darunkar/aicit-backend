@@ -123,9 +123,11 @@ public class AdminCertificateController {
     public ResponseEntity<byte[]> preview(@PathVariable Long id) {
         byte[] png = certService.adminPreviewImage(id);
         if (png == null) return ResponseEntity.noContent().build();
+        // ISSUED certificate PDFs never change — allow browser to cache the preview
+        // PNG for 10 min to avoid a full PDF-to-PNG re-render on every modal open.
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
-                .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate")
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=600")
                 .body(png);
     }
 
