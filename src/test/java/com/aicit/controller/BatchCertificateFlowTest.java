@@ -16,6 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -198,6 +199,88 @@ class BatchCertificateFlowTest {
                 .andExpect(jsonPath("$.data.certificateCount").value(2))
                 .andExpect(jsonPath("$.data.totalAmount").value(500))
                 .andExpect(jsonPath("$.data.certificates.length()").value(2));
+    }
+
+    // ── BULK ENTRY (JSON ROWS) ─────────────────────────────────
+
+    @Test @DisplayName("Bulk entry validate: JSON rows, course by NAME, mixed valid/invalid")
+    void bulkRows_validate_mixed() throws Exception {
+        Map<String, Object> body = Map.of("rows", List.of(
+                Map.of("studentId", "S-001", "course", "Diploma in Computer Application", "marks", "80", "grade", "A"),
+                Map.of("studentId", "S-002", "course", "DCA-T", "marks", "70", "grade", "B"), // by code
+                Map.of("studentId", "S-404", "course", "DCA-T", "marks", "60", "grade", "C"), // unknown student
+                Map.of("studentId", "S-001", "course", "Diploma in Computer Application"),    // duplicate row
+                Map.of("studentId", "S-001", "course", "NoSuchCourse")));                     // unknown course
+
+        mvc.perform(post("/api/institute/batches/bulk/rows/validate")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.validCount").value(2))
+                .andExpect(jsonPath("$.data.invalidCount").value(3))
+                .andExpect(jsonPath("$.data.totalAmount").value(500));
+    }
+
+    @Test @DisplayName("Bulk entry create: valid rows become a batch, invalid rows reported as skipped")
+    void bulkRows_create_mixed() throws Exception {
+        Map<String, Object> body = Map.of("rows", List.of(
+                Map.of("studentId", "S-001", "course", "Diploma in Computer Application", "marks", "80", "grade", "A"),
+                Map.of("studentId", "S-002", "course", "DCA-T", "marks", "70", "grade", "B"),
+                Map.of("studentId", "S-404", "course", "DCA-T", "marks", "60", "grade", "C")));
+
+        mvc.perform(post("/api/institute/batches/bulk/rows")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.createdCount").value(2))
+                .andExpect(jsonPath("$.data.skippedRows.length()").value(1))
+                .andExpect(jsonPath("$.data.batch.type").value("BULK"))
+                .andExpect(jsonPath("$.data.batch.certificateCount").value(2))
+                .andExpect(jsonPath("$.data.batch.totalAmount").value(500))
+                .andExpect(jsonPath("$.data.batch.certificates.length()").value(2));
+    }
+
+    @Test @DisplayName("Bulk entry create: all rows invalid → no batch, all skipped")
+    void bulkRows_create_all_invalid() throws Exception {
+        Map<String, Object> body = Map.of("rows", List.of(
+                Map.of("studentId", "S-404", "course", "DCA-T")));
+
+        mvc.perform(post("/api/institute/batches/bulk/rows")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.createdCount").value(0))
+                .andExpect(jsonPath("$.data.skippedRows.length()").value(1))
+                .andExpect(jsonPath("$.data.batch").doesNotExist());
+    }
+
+    @Test @DisplayName("Bulk entry: duplicate of an existing active certificate is skipped")
+    void bulkRows_duplicate_active_cert_skipped() throws Exception {
+        createSingle(student1.getId()); // S-001 already has an active DCA request
+
+        Map<String, Object> body = Map.of("rows", List.of(
+                Map.of("studentId", "S-001", "course", "DCA-T", "marks", "80"),
+                Map.of("studentId", "S-002", "course", "DCA-T", "marks", "70")));
+
+        mvc.perform(post("/api/institute/batches/bulk/rows")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.createdCount").value(1))
+                .andExpect(jsonPath("$.data.batch.certificateCount").value(1))
+                .andExpect(jsonPath("$.data.skippedRows.length()").value(1));
+    }
+
+    @Test @DisplayName("Bulk entry: unauthenticated → 401")
+    void bulkRows_unauthenticated() throws Exception {
+        mvc.perform(post("/api/institute/batches/bulk/rows/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("rows", List.of()))))
+                .andExpect(status().isUnauthorized());
     }
 
     // ── PAYMENT FLOW + GATE ───────────────────────────────────

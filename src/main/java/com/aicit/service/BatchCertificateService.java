@@ -21,6 +21,15 @@ public interface BatchCertificateService {
     /** BULK step 2: create a batch from a CSV (re-validates server-side, skips invalid rows). */
     BatchResponse createBulk(Long instituteId, Long instituteUserId, MultipartFile file);
 
+    // ── Institute: bulk entry (JSON rows — the table UI) ───────
+
+    /** BULK ENTRY step 1: validate JSON rows, return a preview. Creates NOTHING. */
+    CsvValidationResponse validateRows(Long instituteId, java.util.List<com.aicit.dto.request.BulkCertificateRow> rows);
+
+    /** BULK ENTRY step 2: create a batch from valid JSON rows; skipped rows are reported. */
+    com.aicit.dto.response.BulkCreateResult createBulkFromRows(
+            Long instituteId, Long instituteUserId, java.util.List<com.aicit.dto.request.BulkCertificateRow> rows);
+
     // ── Institute: payment ────────────────────────────────────
 
     BatchResponse submitUtr(Long instituteId, Long batchId, UtrSubmissionRequest req);

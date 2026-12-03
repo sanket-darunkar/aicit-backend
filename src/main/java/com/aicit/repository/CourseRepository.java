@@ -13,6 +13,8 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     Page<Course> findByIsActiveTrue(Pageable pageable);
     boolean existsByCode(String code);
     java.util.Optional<Course> findByCode(String code);
+    /** Exact (case-insensitive) active-course name lookup — bulk entry rows may send a name. */
+    java.util.Optional<Course> findFirstByNameIgnoreCaseAndIsActiveTrue(String name);
 
     long countByIsActiveTrue();
     long countByIsActiveFalse();

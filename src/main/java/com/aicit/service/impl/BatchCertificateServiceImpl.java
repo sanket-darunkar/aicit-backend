@@ -5,6 +5,7 @@ import com.aicit.dto.request.CertificateRequestDto;
 import com.aicit.dto.request.PaymentActionRequest;
 import com.aicit.dto.request.UtrSubmissionRequest;
 import com.aicit.dto.response.BatchResponse;
+import com.aicit.dto.response.BulkCreateResult;
 import com.aicit.dto.response.CertificateResponse;
 import com.aicit.dto.response.CsvValidationResponse;
 import com.aicit.dto.response.PagedResponse;
@@ -109,27 +110,43 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     }
 
     // ══════════════════════════════════════════════════════════
-    //  BULK — CSV validation (creates nothing)
+    //  BULK — shared row resolution (used by CSV upload AND table entry)
     // ══════════════════════════════════════════════════════════
 
-    @Override
-    @Transactional(readOnly = true)
-    public CsvValidationResponse validateCsv(Long instituteId, MultipartFile file) {
-        findInstitute(instituteId);
-        List<ParsedRow> rows = parseCsv(file);
+    private record ResolvedRow(Student student, Course course, String marks, String grade) {}
 
-        List<CsvValidationResponse.ValidRow>   valid   = new ArrayList<>();
-        List<CsvValidationResponse.InvalidRow> invalid = new ArrayList<>();
-        Set<String> seenInFile = new HashSet<>();   // studentCode|courseCode within this CSV
+    private record Resolution(List<ResolvedRow> resolved,
+                              List<CsvValidationResponse.ValidRow> valid,
+                              List<CsvValidationResponse.InvalidRow> invalid) {}
+
+    /** Course by exact code, or by exact active name (bulk entry rows may carry a name). */
+    private Course findCourse(String codeOrName) {
+        if (!StringUtils.hasText(codeOrName)) return null;
+        String v = codeOrName.trim();
+        return courseRepository.findByCode(v)
+                .orElseGet(() -> courseRepository
+                        .findFirstByNameIgnoreCaseAndIsActiveTrue(v).orElse(null));
+    }
+
+    /**
+     * Validates every row against the SAME rules used by both entry paths:
+     * student must exist in this institute, course must resolve, no duplicate
+     * student+course within the submission, no existing active certificate.
+     */
+    private Resolution resolveRows(Long instituteId, List<ParsedRow> rows) {
+        List<ResolvedRow>                       resolvedList = new ArrayList<>();
+        List<CsvValidationResponse.ValidRow>     valid        = new ArrayList<>();
+        List<CsvValidationResponse.InvalidRow>  invalid      = new ArrayList<>();
+        Set<String> seenInFile = new HashSet<>();   // studentCode|courseCode within this submission
 
         for (ParsedRow row : rows) {
             List<String> errors = new ArrayList<>();
 
             String studentCode = safe(row.studentId);
-            String courseCode  = safe(row.courseCode);
+            String courseRef   = safe(row.courseCode);
 
-            if (!StringUtils.hasText(studentCode)) errors.add("studentId is required");
-            if (!StringUtils.hasText(courseCode))  errors.add("courseCode is required");
+            if (!StringUtils.hasText(studentCode)) errors.add("Student ID is required");
+            if (!StringUtils.hasText(courseRef))   errors.add("Course is required");
 
             Student student = null;
             Course  course  = null;
@@ -144,18 +161,18 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
                 }
             }
 
-            if (StringUtils.hasText(courseCode)) {
-                course = courseRepository.findByCode(courseCode).orElse(null);
+            if (StringUtils.hasText(courseRef)) {
+                course = findCourse(courseRef);
                 if (course == null) {
-                    errors.add("Course code '" + courseCode + "' not found");
+                    errors.add("Course '" + courseRef + "' not found");
                 }
             }
 
-            // Duplicate WITHIN the CSV
-            if (StringUtils.hasText(studentCode) && StringUtils.hasText(courseCode)) {
-                String key = studentCode + "|" + courseCode;
+            // Duplicate WITHIN the submission
+            if (StringUtils.hasText(studentCode) && StringUtils.hasText(courseRef)) {
+                String key = studentCode + "|" + courseRef;
                 if (!seenInFile.add(key)) {
-                    errors.add("Duplicate row for the same student and course in this file");
+                    errors.add("Duplicate row for the same student and course in this submission");
                 }
             }
 
@@ -169,11 +186,12 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
             }
 
             if (errors.isEmpty()) {
+                resolvedList.add(new ResolvedRow(student, course, safe(row.marks), safe(row.grade)));
                 valid.add(CsvValidationResponse.ValidRow.builder()
                         .rowNumber(row.rowNumber)
                         .studentCode(studentCode)
                         .studentName(student.getFirstName() + " " + student.getSurname())
-                        .courseCode(courseCode)
+                        .courseCode(course.getCode())
                         .courseName(course.getName())
                         .marks(safe(row.marks))
                         .grade(safe(row.grade))
@@ -182,26 +200,85 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
                 invalid.add(CsvValidationResponse.InvalidRow.builder()
                         .rowNumber(row.rowNumber)
                         .studentCode(studentCode)
-                        .courseCode(courseCode)
+                        .courseCode(courseRef)
                         .errors(errors)
                         .build());
             }
         }
+        return new Resolution(resolvedList, valid, invalid);
+    }
 
-        BigDecimal total = UNIT_AMOUNT.multiply(BigDecimal.valueOf(valid.size()));
+    private CsvValidationResponse toValidationResponse(int totalRows, Resolution r) {
         return CsvValidationResponse.builder()
-                .totalRows(rows.size())
-                .validCount(valid.size())
-                .invalidCount(invalid.size())
+                .totalRows(totalRows)
+                .validCount(r.valid().size())
+                .invalidCount(r.invalid().size())
                 .unitAmount(UNIT_AMOUNT)
-                .totalAmount(total)
-                .validRows(valid)
-                .invalidRows(invalid)
+                .totalAmount(UNIT_AMOUNT.multiply(BigDecimal.valueOf(r.valid().size())))
+                .validRows(r.valid())
+                .invalidRows(r.invalid())
                 .build();
     }
 
+    /** Converts JSON rows (table entry) to the shared parsed-row shape. */
+    private List<ParsedRow> toParsedRows(List<BulkCertificateRow> rows) {
+        if (rows == null || rows.isEmpty()) {
+            throw new DataConflictException("No rows were submitted.");
+        }
+        if (rows.size() > MAX_CSV_ROWS) {
+            throw new DataConflictException(
+                "A submission may contain at most " + MAX_CSV_ROWS + " rows. "
+                + "Split it into smaller submissions.");
+        }
+        List<ParsedRow> out = new ArrayList<>();
+        int rowNumber = 0;
+        for (BulkCertificateRow row : rows) {
+            rowNumber++;
+            String studentId = safe(row.getStudentId());
+            String course     = StringUtils.hasText(row.getCourse())
+                    ? row.getCourse().trim()
+                    : safe(row.getCourseCode());
+            String marks = safe(row.getMarks());
+            String grade = safe(row.getGrade());
+            // drop entirely blank rows silently
+            if (!StringUtils.hasText(studentId) && !StringUtils.hasText(course)
+                    && !StringUtils.hasText(marks) && !StringUtils.hasText(grade)) continue;
+            ParsedRow p = new ParsedRow();
+            p.rowNumber  = rowNumber;   // 1-based, matches the table row the client sent
+            p.studentId  = studentId;
+            p.courseCode = course;
+            p.marks      = marks;
+            p.grade      = grade;
+            out.add(p);
+        }
+        if (out.isEmpty()) {
+            throw new DataConflictException("All submitted rows are empty.");
+        }
+        return out;
+    }
+
     // ══════════════════════════════════════════════════════════
-    //  BULK — create batch from CSV (re-validates, skips invalid)
+    //  BULK — validate (creates nothing)
+    // ══════════════════════════════════════════════════════════
+
+    @Override
+    @Transactional(readOnly = true)
+    public CsvValidationResponse validateCsv(Long instituteId, MultipartFile file) {
+        findInstitute(instituteId);
+        List<ParsedRow> rows = parseCsv(file);
+        return toValidationResponse(rows.size(), resolveRows(instituteId, rows));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CsvValidationResponse validateRows(Long instituteId, List<BulkCertificateRow> rows) {
+        findInstitute(instituteId);
+        List<ParsedRow> parsed = toParsedRows(rows);
+        return toValidationResponse(parsed.size(), resolveRows(instituteId, parsed));
+    }
+
+    // ══════════════════════════════════════════════════════════
+    //  BULK — create batch (re-validates, uses valid rows only)
     // ══════════════════════════════════════════════════════════
 
     @Override
@@ -209,36 +286,37 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     public BatchResponse createBulk(Long instituteId, Long instituteUserId, MultipartFile file) {
         Institute institute = findInstitute(instituteId);
         List<ParsedRow> rows = parseCsv(file);
-
-        // Resolve valid rows (same rules as validateCsv), server-side only
-        record Resolved(Student student, Course course, String marks, String grade) {}
-        List<Resolved> resolved = new ArrayList<>();
-        Set<String> seenInFile = new HashSet<>();
-
-        for (ParsedRow row : rows) {
-            String studentCode = safe(row.studentId);
-            String courseCode  = safe(row.courseCode);
-            if (!StringUtils.hasText(studentCode) || !StringUtils.hasText(courseCode)) continue;
-
-            Student student = studentRepository
-                    .findByInstituteIdAndStudentId(instituteId, studentCode).orElse(null);
-            Course course = courseRepository.findByCode(courseCode).orElse(null);
-            if (student == null || course == null) continue;
-
-            if (!seenInFile.add(studentCode + "|" + courseCode)) continue;
-
-            boolean hasActive = !certificateRepository.findActiveByStudentAndCourse(
-                    student.getId(), course.getId(), DUPLICATE_EXCLUDED).isEmpty();
-            if (hasActive) continue;
-
-            resolved.add(new Resolved(student, course, safe(row.marks), safe(row.grade)));
-        }
-
-        if (resolved.isEmpty()) {
+        Resolution r = resolveRows(instituteId, rows);
+        if (r.resolved().isEmpty()) {
             throw new DataConflictException(
                 "No valid rows to create a batch. Validate the CSV and fix the reported errors.");
         }
+        return createBatchFromResolved(institute, instituteUserId, r.resolved());
+    }
 
+    @Override
+    @Transactional
+    public BulkCreateResult createBulkFromRows(Long instituteId, Long instituteUserId,
+                                               List<BulkCertificateRow> rows) {
+        Institute institute = findInstitute(instituteId);
+        List<ParsedRow> parsed = toParsedRows(rows);
+        Resolution r = resolveRows(instituteId, parsed);
+
+        BatchResponse batch = r.resolved().isEmpty()
+                ? null
+                : createBatchFromResolved(institute, instituteUserId, r.resolved());
+
+        return BulkCreateResult.builder()
+                .totalRows(parsed.size())
+                .createdCount(r.resolved().size())
+                .skippedRows(r.invalid().isEmpty() ? null : r.invalid())
+                .batch(batch)
+                .build();
+    }
+
+    /** Shared batch+certificates creation for both bulk entry paths. */
+    private BatchResponse createBatchFromResolved(Institute institute, Long instituteUserId,
+                                                  List<ResolvedRow> resolved) {
         CertificateBatch batch = newBatch(institute, CertificateBatch.Type.BULK, resolved.size());
         batch.setSubmittedBy(resolveInstituteUser(instituteUserId));
         batch = batchRepository.save(batch);
@@ -263,7 +341,7 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         batchRepository.save(batch);
 
         log.info("Created BULK batch {} with {} certificates for institute {}",
-                batch.getBatchCode(), resolved.size(), instituteId);
+                batch.getBatchCode(), resolved.size(), institute.getId());
         return loadDetail(batch.getId());
     }
 

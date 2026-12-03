@@ -14,7 +14,9 @@ import lombok.Setter;
 public class BulkCertificateRow {
     /** Institute's own student code (students.student_id), NOT the DB PK */
     private String studentId;
-    /** Course code (courses.code) */
+    /** Course code (courses.code) OR exact course name — resolved server-side */
+    private String course;
+    /** Alias kept for CSV parity (optional; `course` wins when both set) */
     private String courseCode;
     private String marks;
     private String grade;

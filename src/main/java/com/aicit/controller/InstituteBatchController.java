@@ -1,9 +1,11 @@
 package com.aicit.controller;
 
+import com.aicit.dto.request.BulkRowsRequest;
 import com.aicit.dto.request.CertificateRequestDto;
 import com.aicit.dto.request.UtrSubmissionRequest;
 import com.aicit.dto.response.ApiResponse;
 import com.aicit.dto.response.BatchResponse;
+import com.aicit.dto.response.BulkCreateResult;
 import com.aicit.dto.response.CsvValidationResponse;
 import com.aicit.dto.response.PagedResponse;
 import com.aicit.repository.InstituteUserRepository;
@@ -68,6 +70,30 @@ public class InstituteBatchController {
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 ApiResponse.success("Bulk batch created",
                         batchService.createBulk(instituteId, userId, file)));
+    }
+
+    // ── Bulk Certificate Entry (JSON rows from the table UI) ──
+
+    @PostMapping("/bulk/rows/validate")
+    @Operation(summary = "Validate bulk-entry rows (JSON) and preview valid/invalid rows. Creates nothing.")
+    public ResponseEntity<ApiResponse<CsvValidationResponse>> validateRows(
+            @RequestBody BulkRowsRequest req, HttpServletRequest request) {
+        Long instituteId = getInstituteId(request);
+        return ResponseEntity.ok(ApiResponse.success("Rows validated",
+                batchService.validateRows(instituteId, req.getRows())));
+    }
+
+    @PostMapping("/bulk/rows")
+    @Operation(summary = "Create a BULK batch from table rows (JSON, valid rows only). "
+            + "Skipped rows are reported back with reasons.")
+    public ResponseEntity<ApiResponse<BulkCreateResult>> createBulkRows(
+            @RequestBody BulkRowsRequest req,
+            Authentication auth, HttpServletRequest request) {
+        Long instituteId = getInstituteId(request);
+        Long userId      = getUserId(auth.getName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Bulk entry processed",
+                        batchService.createBulkFromRows(instituteId, userId, req.getRows())));
     }
 
     @GetMapping("/template")
