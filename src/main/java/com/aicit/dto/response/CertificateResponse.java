@@ -10,6 +10,15 @@ import java.time.LocalDateTime;
 
 @Getter @Builder
 public class CertificateResponse {
+    /**
+     * Shown with institute-portal certificate records so portal users always
+     * see how delivery works under the offline model.
+     */
+    public static final String PHYSICAL_DELIVERY_NOTE =
+            "Your certificate application has been successfully recorded. "
+          + "The physical certificate will be issued by AICIT. "
+          + "This certificate can be verified online using the certificate number.";
+
     private Long          id;
     private String        certificateNumber;
     private Long          instituteId;
@@ -31,6 +40,8 @@ public class CertificateResponse {
     private String        batchCode;
     private boolean       hasPdf;
     private LocalDateTime pdfGeneratedAt;
+    /** Static note explaining the offline (physical) certificate delivery model. */
+    private String        deliveryNote;
     private LocalDateTime revokedAt;
     private String        revokeReason;
     private LocalDateTime createdAt;
@@ -56,8 +67,11 @@ public class CertificateResponse {
                 .paymentStatus(c.getPaymentStatus() != null ? c.getPaymentStatus().name() : null)
                 .batchId(c.getBatch() != null ? c.getBatch().getId() : null)
                 .batchCode(c.getBatch() != null ? c.getBatch().getBatchCode() : null)
-                .hasPdf(c.getPdfData() != null)
+                // Derived from the timestamp so read paths never touch the
+                // pdf_data blob (offline delivery model — most records have no PDF).
+                .hasPdf(c.getPdfGeneratedAt() != null)
                 .pdfGeneratedAt(c.getPdfGeneratedAt())
+                .deliveryNote(PHYSICAL_DELIVERY_NOTE)
                 .revokedAt(c.getRevokedAt())
                 .revokeReason(c.getRevokeReason())
                 .createdAt(c.getCreatedAt())

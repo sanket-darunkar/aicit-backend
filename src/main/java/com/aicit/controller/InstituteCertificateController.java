@@ -11,9 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -61,44 +59,12 @@ public class InstituteCertificateController {
                 certService.getByInstitute(getInstituteId(request), id)));
     }
 
-    @GetMapping("/{id}/download")
-    @PreAuthorize("hasAnyRole('INSTITUTE_ADMIN','INSTITUTE_STAFF')")
-    @Operation(summary = "Download certificate PDF")
-    public ResponseEntity<byte[]> download(
-            @PathVariable Long id, HttpServletRequest request) {
-        Long instituteId = getInstituteId(request);
-        byte[] pdf = certService.downloadPdf(instituteId, id);
-        if (pdf == null) {
-            return ResponseEntity.noContent().build();
-        }
-        CertificateResponse cert = certService.getByInstitute(instituteId, id);
-        return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"" + cert.getCertificateNumber() + ".pdf\"")
-                .body(pdf);
-    }
-
-    @GetMapping("/{id}/preview")
-    @PreAuthorize("hasAnyRole('INSTITUTE_ADMIN','INSTITUTE_STAFF')")
-    @Operation(summary = "Preview certificate as image",
-               description = "Renders the same PDF used for download as a PNG image for in-browser preview. " +
-                             "Only available for ISSUED certificates. Returns 204 if not yet issued.")
-    public ResponseEntity<byte[]> preview(
-            @PathVariable Long id, HttpServletRequest request) {
-        Long instituteId = getInstituteId(request);
-        byte[] png = certService.previewImage(instituteId, id);
-        if (png == null) {
-            return ResponseEntity.noContent().build();
-        }
-        // ISSUED certificate PDFs never change — allow browser to cache the preview
-        // PNG for 10 min to avoid a full PDF-to-PNG re-render on every modal open.
-        return ResponseEntity.ok()
-                .contentType(MediaType.IMAGE_PNG)
-                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=600")
-                .body(png);
-    }
-
+    // NOTE (offline certificate delivery model): the institute-facing
+    // certificate PDF download and PNG preview endpoints have been removed.
+    // Institutes can view their certificate records via the endpoints above;
+    // the physical hard copy is prepared and issued by AICIT offline, and
+    // every certificate remains verifiable online by certificate number
+    // through the public verification endpoint.
     private Long getInstituteId(HttpServletRequest request) {
         Object attr = request.getAttribute("authenticatedInstituteId");
         if (attr == null) throw new IllegalStateException("Institute context not found in token.");

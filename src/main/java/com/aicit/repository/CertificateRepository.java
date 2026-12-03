@@ -48,7 +48,20 @@ public interface CertificateRepository extends JpaRepository<Certificate, Long> 
     @Query("SELECT c.certificateNumber FROM Certificate c WHERE c.certificateNumber LIKE :prefix%")
     List<String> findCertNumbersByPrefix(@Param("prefix") String prefix);
 
-    // All certificates belonging to a batch
+    // All certificates belonging to a batch — blob-free version for list/response views
+    @Query(value = """
+        SELECT c.id, c.certificate_number, c.institute_id, c.student_id,
+               c.enrollment_id, c.course_id, c.batch_id, c.amount, c.payment_status,
+               c.marks, c.grade, c.issue_date,
+               c.status, c.rejection_reason, c.reviewed_by, c.reviewed_at,
+               CAST(NULL AS bytea) AS pdf_data, c.pdf_generated_at, c.revoked_at, c.revoke_reason,
+               c.created_at, c.updated_at
+        FROM certificates c WHERE c.batch_id = :batchId
+        ORDER BY c.created_at ASC
+        """, nativeQuery = true)
+    List<Certificate> findByBatchIdNoPdf(@Param("batchId") Long batchId);
+
+    // Full version (with pdf_data) used only by admin ZIP download
     List<Certificate> findByBatchId(Long batchId);
 
     // Count certs in a batch by status (used for batch GENERATED/COMPLETED transitions)
@@ -61,27 +74,51 @@ public interface CertificateRepository extends JpaRepository<Certificate, Long> 
     int updatePaymentStatusByBatchId(@Param("batchId") Long batchId,
                                      @Param("status") com.aicit.entity.PaymentStatus status);
 
-    /** All certificates for an institute, newest first (no status filter). */
-    @Query("SELECT c FROM Certificate c WHERE c.institute.id = :instituteId ORDER BY c.createdAt DESC")
+    /**
+     * All certificates for an institute, newest first (no status filter).
+     * Returns pdf_data as NULL — blob is never needed for list views.
+     */
+    @Query(value = """
+        SELECT c.id, c.certificate_number, c.institute_id, c.student_id,
+               c.enrollment_id, c.course_id, c.batch_id, c.amount, c.payment_status,
+               c.marks, c.grade, c.issue_date,
+               c.status, c.rejection_reason, c.reviewed_by, c.reviewed_at,
+               CAST(NULL AS bytea) AS pdf_data, c.pdf_generated_at, c.revoked_at, c.revoke_reason,
+               c.created_at, c.updated_at
+        FROM certificates c
+        WHERE c.institute_id = :instituteId
+        ORDER BY c.created_at DESC
+        """,
+        countQuery = "SELECT COUNT(*) FROM certificates c WHERE c.institute_id = :instituteId",
+        nativeQuery = true)
     Page<Certificate> findByInstituteId(
             @Param("instituteId") Long instituteId,
             Pageable pageable);
 
     /**
      * Institute certificates filtered by a specific status.
-     * NOTE: never pass null here — Hibernate cannot resolve the type of a null
-     * enum parameter in JPQL, causing a PSQLException.  Call findByInstituteId
-     * instead when no filter is needed.
+     * Returns pdf_data as NULL — blob is never needed for list views.
      */
-    @Query("""
-        SELECT c FROM Certificate c
-        WHERE c.institute.id = :instituteId
+    @Query(value = """
+        SELECT c.id, c.certificate_number, c.institute_id, c.student_id,
+               c.enrollment_id, c.course_id, c.batch_id, c.amount, c.payment_status,
+               c.marks, c.grade, c.issue_date,
+               c.status, c.rejection_reason, c.reviewed_by, c.reviewed_at,
+               CAST(NULL AS bytea) AS pdf_data, c.pdf_generated_at, c.revoked_at, c.revoke_reason,
+               c.created_at, c.updated_at
+        FROM certificates c
+        WHERE c.institute_id = :instituteId
           AND c.status = :status
-        ORDER BY c.createdAt DESC
-        """)
+        ORDER BY c.created_at DESC
+        """,
+        countQuery = """
+        SELECT COUNT(*) FROM certificates c
+        WHERE c.institute_id = :instituteId AND c.status = :status
+        """,
+        nativeQuery = true)
     Page<Certificate> findByInstituteIdFiltered(
             @Param("instituteId") Long instituteId,
-            @Param("status") Certificate.Status status,
+            @Param("status") String status,
             Pageable pageable);
 
     @Query(value = """

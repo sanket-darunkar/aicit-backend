@@ -51,12 +51,9 @@ public interface BatchCertificateService {
 
     // ── Downloads ─────────────────────────────────────────────
 
-    /** ZIP of all issued certificate PDFs in a batch (admin). */
+    /** ZIP of all issued certificate PDFs in a batch (admin-only, offline
+     *  printing support). Generates any missing PDFs on demand. */
     byte[] downloadBatchZip(Long batchId);
 
-    /** ZIP of all issued certificate PDFs in a batch (institute-scoped). */
-    byte[] downloadBatchZipForInstitute(Long instituteId, Long batchId);
-
-    /** CSV template bytes for bulk upload. */
     byte[] csvTemplate();
 }

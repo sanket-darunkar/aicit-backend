@@ -141,19 +141,11 @@ public class InstituteBatchController {
                 batchService.getByInstitute(getInstituteId(request), id)));
     }
 
-    @GetMapping("/{id}/download")
-    @Operation(summary = "Download all issued certificates in the batch as a ZIP")
-    public ResponseEntity<byte[]> downloadZip(
-            @PathVariable Long id, HttpServletRequest request) {
-        Long instituteId = getInstituteId(request);
-        byte[] zip = batchService.downloadBatchZipForInstitute(instituteId, id);
-        if (zip == null) return ResponseEntity.noContent().build();
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType("application/zip"))
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"batch-" + id + "-certificates.zip\"")
-                .body(zip);
-    }
+    // NOTE (offline certificate delivery model): the institute-facing batch
+    // certificate ZIP download has been removed. Institutes view their batch
+    // and certificate records above; physical hard copies are prepared and
+    // issued by AICIT offline, and every certificate stays verifiable online
+    // by certificate number.
 
     // ── Helpers ───────────────────────────────────────────────
 

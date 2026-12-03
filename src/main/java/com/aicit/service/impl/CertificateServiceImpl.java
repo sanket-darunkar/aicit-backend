@@ -87,7 +87,7 @@ public class CertificateServiceImpl implements CertificateService {
         // Pass null to JPQL enum params causes a PSQLException — use separate queries.
         Page<Certificate> result = (statusEnum == null)
                 ? certificateRepository.findByInstituteId(instituteId, pageable)
-                : certificateRepository.findByInstituteIdFiltered(instituteId, statusEnum, pageable);
+                : certificateRepository.findByInstituteIdFiltered(instituteId, statusEnum.name(), pageable);
         return PagedResponse.from(result.map(CertificateResponse::from));
     }
 
@@ -97,37 +97,12 @@ public class CertificateServiceImpl implements CertificateService {
         return CertificateResponse.from(findByInstituteOrThrow(instituteId, certId));
     }
 
-    @Override
-    public byte[] downloadPdf(Long instituteId, Long certId) {
-        Certificate cert = findByInstituteOrThrow(instituteId, certId);
-        if (cert.getStatus() != Certificate.Status.ISSUED) {
-            throw new IllegalStateException("Certificate PDF is only available for ISSUED certificates.");
-        }
-        return ensurePdf(cert);
-    }
-
     /**
-     * Renders the certificate as a PNG image for in-browser preview.
-     * Uses the exact same PDF generation path as download, then rasterises page 0
-     * at 150 DPI — so preview and download are always pixel-identical in content.
-     * Returns null for certificates that are not yet ISSUED (caller returns 204).
+     * USER-FACING PDF ACCESS REMOVED (offline certificate delivery model).
+     * Institutes view certificate records only; the physical hard copy is
+     * prepared and issued by AICIT offline. Printable PDFs remain an
+     * admin-only, on-demand capability for internal printing.
      */
-    @Override
-    @Transactional
-    public byte[] previewImage(Long instituteId, Long certId) {
-        Certificate cert = findByInstituteOrThrow(instituteId, certId);
-        if (cert.getStatus() != Certificate.Status.ISSUED) {
-            return null;
-        }
-        byte[] pdf = ensurePdf(cert);
-        try {
-            return pdfGenerator.renderPdfFirstPageAsPng(pdf, 150);
-        } catch (Exception e) {
-            log.error("Preview image render failed for certificate {}: {}", certId, e.getMessage(), e);
-            throw new RuntimeException("Could not render preview for certificate " + certId + ": " + e.getMessage(), e);
-        }
-    }
-
     /**
      * Admin-scoped preview: same PNG rendering, no institute scope check.
      * Returns null for non-ISSUED certificates (caller returns 204).
@@ -216,19 +191,13 @@ public class CertificateServiceImpl implements CertificateService {
         if (StringUtils.hasText(req.getMarks())) cert.setMarks(req.getMarks());
         if (StringUtils.hasText(req.getGrade())) cert.setGrade(req.getGrade());
 
-        // Generate PDF — only mark ISSUED if PDF succeeds
-        try {
-            byte[] pdf = pdfGenerator.generateCertificatePdf(cert);
-            cert.setPdfData(pdf);
-            cert.setPdfGeneratedAt(LocalDateTime.now());
-            cert.setStatus(Certificate.Status.ISSUED);
-            log.info("Certificate PDF generated and issued: {}", certNumber);
-        } catch (Exception e) {
-            // Leave cert in APPROVED state — not ISSUED — so it can be retried
-            // via the regenerate endpoint without data loss.
-            log.error("PDF generation failed for {} — cert left as APPROVED for retry: {}",
-                    certNumber, e.getMessage(), e);
-        }
+        // OFFLINE DELIVERY MODEL — no PDF is generated at approval time.
+        // The certificate record is marked ISSUED immediately and remains
+        // verifiable online. AICIT prepares the physical hard copy offline;
+        // the printable PDF is generated only on demand by an admin via the
+        // regenerate/download endpoints.
+        cert.setStatus(Certificate.Status.ISSUED);
+        log.info("Certificate issued (record only, PDF deferred to offline printing): {}", certNumber);
 
         Certificate saved = certificateRepository.save(cert);
 
@@ -311,6 +280,7 @@ public class CertificateServiceImpl implements CertificateService {
     }
 
     @Override
+    @Transactional
     public byte[] adminDownloadPdf(Long certId) {
         Certificate cert = findOrThrow(certId);
         if (cert.getStatus() != Certificate.Status.ISSUED) {

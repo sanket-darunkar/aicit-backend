@@ -10,16 +10,9 @@ public interface CertificateService {
     CertificateResponse requestCertificate(Long instituteId, CertificateRequestDto req);
     PagedResponse<CertificateResponse> listByInstitute(Long instituteId, String status, int page, int size);
     CertificateResponse getByInstitute(Long instituteId, Long certId);
-    byte[] downloadPdf(Long instituteId, Long certId);
-
-    /**
-     * Renders an ISSUED certificate as a PNG image (institute-scoped).
-     * Returns null when the certificate is not yet ISSUED — callers should return HTTP 204.
-     * Uses the exact same PDF generation path as {@link #downloadPdf}, so preview
-     * and download are always visually identical.
-     */
-    byte[] previewImage(Long instituteId, Long certId);
-
+    // NOTE: institute-facing PDF download/preview removed (offline certificate
+    // delivery model). Records stay visible and verifiable; physical hard copies
+    // are issued by AICIT offline. Admin-only on-demand PDF generation is kept below.
     // Admin
     PagedResponse<CertificateResponse> listAll(String status, String search, int page, int size);
     CertificateResponse adminGet(Long certId);

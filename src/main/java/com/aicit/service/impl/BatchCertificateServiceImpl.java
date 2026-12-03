@@ -504,34 +504,26 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         batch.setBatchStatus(CertificateBatch.BatchStatus.PROCESSING);
         batchRepository.saveAndFlush(batch); // flush now so @Version conflict surfaces early
 
-        List<Certificate> certs = certificateRepository.findByBatchId(batchId);
+        List<Certificate> certs = certificateRepository.findByBatchIdNoPdf(batchId); // blob-free — processing only needs metadata
         int issued = 0;
         for (Certificate cert : certs) {
             if (cert.getStatus() == Certificate.Status.ISSUED) { issued++; continue; }
             if (cert.getStatus() == Certificate.Status.REJECTED
                     || cert.getStatus() == Certificate.Status.REVOKED) continue;
 
+            // OFFLINE DELIVERY MODEL — no PDF is generated during batch
+            // processing. The certificate record is marked ISSUED immediately
+            // (verifiable online by certificate number); AICIT prepares the
+            // physical hard copy offline. The printable PDF is generated only
+            // on demand by an admin (batch ZIP download / regenerate endpoint).
             String certNumber = generateUniqueCertNumber();
             cert.setCertificateNumber(certNumber);
-            cert.setStatus(Certificate.Status.APPROVED);
+            cert.setStatus(Certificate.Status.ISSUED);
             cert.setReviewedBy(admin);
             cert.setReviewedAt(LocalDateTime.now());
             cert.setIssueDate(LocalDate.now());
-
-            try {
-                byte[] pdf = pdfGenerator.generateCertificatePdf(cert);
-                cert.setPdfData(pdf);
-                cert.setPdfGeneratedAt(LocalDateTime.now());
-                cert.setStatus(Certificate.Status.ISSUED);
-                certificateRepository.save(cert);
-                issued++;
-            } catch (Exception e) {
-                // PDF failed — leave cert in APPROVED state (not ISSUED) so it can be
-                // retried, and so the ZIP download doesn't silently omit it.
-                log.error("PDF generation failed for cert {} in batch {} — cert left as APPROVED: {}",
-                        certNumber, batch.getBatchCode(), e.getMessage(), e);
-                certificateRepository.save(cert); // persist certNumber / reviewedBy / issueDate
-            }
+            certificateRepository.save(cert);
+            issued++;
         }
 
         batch.setBatchStatus(issued == certs.size()
@@ -562,19 +554,18 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     //  Downloads
     // ══════════════════════════════════════════════════════════
 
+    /**
+     * Admin-only (offline printing support). ZIPs the PDFs of all ISSUED
+     * certificates in the batch; missing PDFs are generated on demand.
+     * The institute-scoped variant was removed with the offline delivery model.
+     */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public byte[] downloadBatchZip(Long batchId) {
         findBatch(batchId);
         return zipCertificates(batchId);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public byte[] downloadBatchZipForInstitute(Long instituteId, Long batchId) {
-        findBatchForInstitute(instituteId, batchId);
-        return zipCertificates(batchId);
-    }
 
     @Override
     public byte[] csvTemplate() {
@@ -588,17 +579,30 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     //  Helpers
     // ══════════════════════════════════════════════════════════
 
+    /**
+     * Builds a ZIP of every ISSUED certificate in the batch. PDFs that were
+     * never generated (offline delivery model) are generated on demand here —
+     * this is an admin-triggered action used for offline printing, so the
+     * processing cost is intentional and bounded, and results are persisted.
+     */
     private byte[] zipCertificates(Long batchId) {
         List<Certificate> certs = certificateRepository.findByBatchId(batchId);
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
              ZipOutputStream zip = new ZipOutputStream(baos)) {
             int added = 0;
             for (Certificate cert : certs) {
-                if (cert.getStatus() != Certificate.Status.ISSUED || cert.getPdfData() == null) continue;
+                if (cert.getStatus() != Certificate.Status.ISSUED) continue;
+                byte[] pdf = cert.getPdfData();
+                if (pdf == null) {
+                    pdf = pdfGenerator.generateCertificatePdf(cert);
+                    cert.setPdfData(pdf);
+                    cert.setPdfGeneratedAt(LocalDateTime.now());
+                    certificateRepository.save(cert);
+                }
                 String name = (cert.getCertificateNumber() != null
                         ? cert.getCertificateNumber() : ("cert-" + cert.getId())) + ".pdf";
                 zip.putNextEntry(new ZipEntry(name));
-                zip.write(cert.getPdfData());
+                zip.write(pdf);
                 zip.closeEntry();
                 added++;
             }
@@ -640,7 +644,7 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
 
     private BatchResponse loadDetail(Long batchId) {
         CertificateBatch batch = findBatch(batchId);
-        List<CertificateResponse> certs = certificateRepository.findByBatchId(batchId).stream()
+        List<CertificateResponse> certs = certificateRepository.findByBatchIdNoPdf(batchId).stream() // blob-free for response
                 .map(CertificateResponse::from).toList();
         return BatchResponse.withCertificates(batch, certs);
     }

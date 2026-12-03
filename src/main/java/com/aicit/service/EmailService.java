@@ -152,7 +152,7 @@ public class EmailService {
                   1. Log in to the Institute Portal
                   2. Add your students
                   3. Submit certificate requests
-                  4. Download approved certificates
+                  4. Track certificate records and verification
 
                 ──────────────────────────────────────────────────
                   Need help? Contact us at info@aicit.org.in
@@ -181,7 +181,7 @@ public class EmailService {
             + "<p style=\"margin:12px 0 4px;color:" + NAVY + ";font-weight:bold;\">Next steps</p>"
             + "<ol style=\"margin:0 0 0 18px;padding:0;color:" + INK + ";\">"
             + "<li>Log in to the Institute Portal</li><li>Add your students</li>"
-            + "<li>Submit certificate requests</li><li>Download approved certificates</li></ol>";
+            + "<li>Submit certificate requests</li><li>Track certificate records and verification</li></ol>";
 
         send(toEmail, subject, body, htmlShell("Your Institute Has Been Approved", inner));
     }
@@ -278,39 +278,38 @@ public class EmailService {
     public void sendCertificateReadyEmail(String toEmail, String contactName,
                                            String instituteName, String studentName,
                                            String certNumber) {
-        String subject = "AICIT – Certificate Ready for Download | " + certNumber;
+        String subject = "AICIT – Certificate Issued | " + certNumber;
         String verifyUrl = frontendUrl + "/verify/" + certNumber;
         String body = String.format("""
-                ╔══════════════════════════════════════════════════╗
+                ╔════════════════════════════════════════════╗
                           ALL INDIA COUNCIL FOR INFORMATION TECHNOLOGY
                                      AICIT Platform
-                ╚══════════════════════════════════════════════════╝
-
+                ╚═══════════════════════════════════════════╝
                 Dear %s,
 
-                Great news! The certificate for student "%s" from %s has been
-                approved and is now ready to download.
+                The certificate application for student "%s" from %s has been
+                successfully recorded and the certificate has been issued.
+                The physical certificate will be issued by AICIT (offline
+                hard copy) — no PDF download is provided.
 
-                ──────────────────────────────────────────────────
+                ─────────────────────────────────────────────────
                   Certificate Number : %s
                   Student Name       : %s
                   Institute          : %s
                   Verify Online      : %s
-                ──────────────────────────────────────────────────
+                ─────────────────────────────────────────────────
 
-                ACTION REQUIRED:
-                Please log in to your Institute Portal to download the
-                certificate PDF:
+                VERIFICATION:
+                This certificate can be verified online at any time using
+                the certificate number above:
+                  %s
+                The certificate record can be viewed in your Institute
+                Portal (Certificates section).
 
-                  Portal URL : %s/institute/login
-
-                The certificate PDF can be downloaded from:
-                  Institute Portal → Certificates → Download
-
-                ──────────────────────────────────────────────────
+                ─────────────────────────────────────────────────
                   Need help? Contact us at info@aicit.org.in
                   Phone: +91 8888723485
-                ──────────────────────────────────────────────────
+                ─────────────────────────────────────────────────
 
                 Best regards,
                 AICIT Team
@@ -319,24 +318,23 @@ public class EmailService {
                 """,
                 contactName, studentName, instituteName,
                 certNumber, studentName, instituteName,
-                verifyUrl, frontendUrl, frontendUrl);
-
-        String loginUrl = frontendUrl + "/institute/login";
+                verifyUrl, verifyUrl, frontendUrl);
         String inner =
               "<p>Dear <strong>" + esc(contactName) + "</strong>,</p>"
-            + "<p>Great news! The certificate for student <strong>" + esc(studentName) + "</strong> "
-            + "from <strong>" + esc(instituteName) + "</strong> has been approved and is ready to download.</p>"
+            + "<p>The certificate application for student <strong>" + esc(studentName) + "</strong> "
+            + "from <strong>" + esc(instituteName) + "</strong> has been successfully recorded. "
+            + "The physical certificate will be issued by AICIT. "
+            + "This certificate can be verified online using the certificate number.</p>"
             + infoPanel(new String[][]{
                   {"Certificate No.", esc(certNumber)},
                   {"Student Name",    esc(studentName)},
                   {"Institute",       esc(instituteName)},
                   {"Verify Online",   "<a href=\"" + esc(verifyUrl) + "\" style=\"color:" + NAVY + ";\">" + esc(verifyUrl) + "</a>"},
               })
-            + "<p>Log in to your Institute Portal and go to "
-            + "<strong>Certificates &rarr; Download</strong> to get the PDF.</p>"
-            + primaryButton("Download Certificate", loginUrl);
-
-        send(toEmail, subject, body, htmlShell("Certificate Ready for Download", inner));
+            + "<p>The certificate record is available in your Institute Portal "
+            + "(Certificates section). The physical hard copy will be issued by AICIT.</p>"
+            + primaryButton("Verify Certificate Online", verifyUrl);
+        send(toEmail, subject, body, htmlShell("Certificate Issued", inner));
     }
 
     // ── HTML email building ───────────────────────────────────
