@@ -85,8 +85,10 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
 
         assertNoActiveDuplicate(student.getId(), course.getId());
 
-        // Amount is always server-computed
-        CertificateBatch batch = newBatch(institute, CertificateBatch.Type.SINGLE, 1);
+        // Per-cert amount: use institute-supplied value if positive, else UNIT_AMOUNT
+        BigDecimal certAmount = (req.getAmount() != null && req.getAmount().compareTo(BigDecimal.ZERO) > 0)
+                ? req.getAmount() : UNIT_AMOUNT;
+        CertificateBatch batch = newBatchWithTotal(institute, CertificateBatch.Type.SINGLE, 1, certAmount);
         batch.setSubmittedBy(resolveInstituteUser(instituteUserId));
         batch = batchRepository.save(batch);
 
@@ -96,9 +98,10 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
                 .course(course)
                 .marks(req.getMarks())
                 .grade(req.getGrade())
+                .issueDate(req.getIssueDate())
                 .status(Certificate.Status.REQUESTED)
                 .batch(batch)
-                .amount(UNIT_AMOUNT)
+                .amount(certAmount)
                 .paymentStatus(PaymentStatus.PENDING)
                 .build();
         certificateRepository.save(cert);
@@ -113,7 +116,7 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     //  BULK — shared row resolution (used by CSV upload AND table entry)
     // ══════════════════════════════════════════════════════════
 
-    private record ResolvedRow(Student student, Course course, String marks, String grade) {}
+    private record ResolvedRow(Student student, Course course, String marks, String grade, java.time.LocalDate issueDate, java.math.BigDecimal amount) {}
 
     private record Resolution(List<ResolvedRow> resolved,
                               List<CsvValidationResponse.ValidRow> valid,
@@ -186,7 +189,9 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
             }
 
             if (errors.isEmpty()) {
-                resolvedList.add(new ResolvedRow(student, course, safe(row.marks), safe(row.grade)));
+                java.math.BigDecimal rowAmount = (row.amount != null && row.amount.compareTo(java.math.BigDecimal.ZERO) > 0)
+                        ? row.amount : UNIT_AMOUNT;
+                resolvedList.add(new ResolvedRow(student, course, safe(row.marks), safe(row.grade), row.issueDate, rowAmount));
                 valid.add(CsvValidationResponse.ValidRow.builder()
                         .rowNumber(row.rowNumber)
                         .studentCode(studentCode)
@@ -195,6 +200,8 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
                         .courseName(course.getName())
                         .marks(safe(row.marks))
                         .grade(safe(row.grade))
+                        .issueDate(row.issueDate)
+                        .amount(rowAmount)
                         .build());
             } else {
                 invalid.add(CsvValidationResponse.InvalidRow.builder()
@@ -209,12 +216,15 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     }
 
     private CsvValidationResponse toValidationResponse(int totalRows, Resolution r) {
+        BigDecimal total = r.valid().stream()
+                .map(v -> v.getAmount() != null ? v.getAmount() : UNIT_AMOUNT)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         return CsvValidationResponse.builder()
                 .totalRows(totalRows)
                 .validCount(r.valid().size())
                 .invalidCount(r.invalid().size())
                 .unitAmount(UNIT_AMOUNT)
-                .totalAmount(UNIT_AMOUNT.multiply(BigDecimal.valueOf(r.valid().size())))
+                .totalAmount(total)
                 .validRows(r.valid())
                 .invalidRows(r.invalid())
                 .build();
@@ -249,6 +259,8 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
             p.courseCode = course;
             p.marks      = marks;
             p.grade      = grade;
+            p.issueDate  = row.getIssueDate();
+            p.amount     = row.getAmount();
             out.add(p);
         }
         if (out.isEmpty()) {
@@ -317,29 +329,34 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     /** Shared batch+certificates creation for both bulk entry paths. */
     private BatchResponse createBatchFromResolved(Institute institute, Long instituteUserId,
                                                   List<ResolvedRow> resolved) {
-        CertificateBatch batch = newBatch(institute, CertificateBatch.Type.BULK, resolved.size());
+        // Total = sum of per-cert amounts (may differ per row)
+        BigDecimal total = resolved.stream()
+                .map(r -> r.amount() != null ? r.amount() : UNIT_AMOUNT)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        CertificateBatch batch = newBatchWithTotal(institute, CertificateBatch.Type.BULK, resolved.size(), total);
         batch.setSubmittedBy(resolveInstituteUser(instituteUserId));
         batch = batchRepository.save(batch);
-
         final CertificateBatch savedBatch = batch;
         List<Certificate> certs = resolved.stream()
-                .map(r -> Certificate.builder()
+                .map(r -> {
+                    BigDecimal amt = (r.amount() != null) ? r.amount() : UNIT_AMOUNT;
+                    return Certificate.builder()
                         .institute(institute)
                         .student(r.student())
                         .course(r.course())
                         .marks(r.marks())
                         .grade(r.grade())
+                        .issueDate(r.issueDate())
                         .status(Certificate.Status.REQUESTED)
                         .batch(savedBatch)
-                        .amount(UNIT_AMOUNT)
+                        .amount(amt)
                         .paymentStatus(PaymentStatus.PENDING)
-                        .build())
+                        .build();
+                })
                 .toList();
         certificateRepository.saveAll(certs);
-
         batch.setBatchStatus(CertificateBatch.BatchStatus.VALIDATED);
         batchRepository.save(batch);
-
         log.info("Created BULK batch {} with {} certificates for institute {}",
                 batch.getBatchCode(), resolved.size(), institute.getId());
         return loadDetail(batch.getId());
@@ -614,8 +631,13 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         }
     }
 
+    /** Legacy: all certs share UNIT_AMOUNT. */
     private CertificateBatch newBatch(Institute institute, CertificateBatch.Type type, int count) {
-        BigDecimal total = UNIT_AMOUNT.multiply(BigDecimal.valueOf(count));
+        return newBatchWithTotal(institute, type, count, UNIT_AMOUNT.multiply(BigDecimal.valueOf(count)));
+    }
+    /** Creates a batch with an explicitly provided total (sum of per-cert amounts). */
+    private CertificateBatch newBatchWithTotal(Institute institute, CertificateBatch.Type type,
+                                               int count, BigDecimal total) {
         return CertificateBatch.builder()
                 .batchCode(generateUniqueBatchCode())
                 .institute(institute)
@@ -790,5 +812,7 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         String courseCode;
         String marks;
         String grade;
+        java.time.LocalDate   issueDate;
+        java.math.BigDecimal  amount;
     }
 }

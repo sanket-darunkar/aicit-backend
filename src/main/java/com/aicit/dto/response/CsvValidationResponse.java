@@ -35,6 +35,8 @@ public class CsvValidationResponse {
         private String courseName;
         private String marks;
         private String grade;
+        private java.time.LocalDate   issueDate;
+        private java.math.BigDecimal  amount;
     }
 
     @Getter @Builder @NoArgsConstructor @AllArgsConstructor
