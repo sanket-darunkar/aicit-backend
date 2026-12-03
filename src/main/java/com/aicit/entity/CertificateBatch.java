@@ -95,6 +95,20 @@ public class CertificateBatch {
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 
+    /**
+     * When the bulk/single application confirmation email was last sent.
+     * Null = never sent. Prevents duplicate emails on retried transactions.
+     */
+    @Column(name = "application_notified_at")
+    private LocalDateTime applicationNotifiedAt;
+
+    /**
+     * When the payment-confirmed email was last sent.
+     * Null = never sent. Guards against duplicate payment confirmations.
+     */
+    @Column(name = "payment_notified_at")
+    private LocalDateTime paymentNotifiedAt;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

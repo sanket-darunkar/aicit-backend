@@ -109,6 +109,8 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         batch.setBatchStatus(CertificateBatch.BatchStatus.VALIDATED);
         batchRepository.save(batch);
 
+        notifyApplicationCreated(batch);
+
         return loadDetail(batch.getId());
     }
 
@@ -367,7 +369,76 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         batchRepository.save(batch);
         log.info("Created BULK batch {} with {} certificates for institute {}",
                 batch.getBatchCode(), resolved.size(), institute.getId());
+
+        notifyApplicationCreated(savedBatch);
+
         return loadDetail(batch.getId());
+    }
+
+    /**
+     * Sends the application-confirmation email to the institute and the
+     * new-application notification to every admin — once per batch, guarded
+     * by {@code applicationNotifiedAt}. Failures never break the transaction.
+     */
+    private void notifyApplicationCreated(CertificateBatch batch) {
+        try {
+            if (batch.getApplicationNotifiedAt() != null) return;   // already notified
+            Institute inst = batch.getInstitute();
+            String contactEmail = inst.getContactEmail();
+            String contactName  = inst.getContactPersonName() != null
+                    ? inst.getContactPersonName() : inst.getName();
+            String type = batch.getType() == CertificateBatch.Type.BULK ? "BULK" : "SINGLE";
+
+            if (contactEmail != null && !contactEmail.isBlank()) {
+                emailService.sendBatchApplicationConfirmationEmail(
+                        contactEmail, contactName, inst.getName(),
+                        batch.getBatchCode(), batch.getCertificateCount(),
+                        batch.getUnitAmount(), batch.getTotalAmount(), type);
+            }
+            // Admin notification — every admin user
+            for (AdminUser admin : adminUserRepository.findAll()) {
+                if (admin.getEmail() == null || admin.getEmail().isBlank()) continue;
+                emailService.sendAdminBatchNotification(
+                        admin.getEmail(), inst.getName(), batch.getBatchCode(),
+                        batch.getCertificateCount(), batch.getUnitAmount(),
+                        batch.getTotalAmount(), type);
+            }
+            batch.setApplicationNotifiedAt(LocalDateTime.now());
+            batchRepository.save(batch);
+        } catch (Exception e) {
+            log.warn("Application notification failed for batch {}: {}",
+                    batch.getBatchCode(), e.getMessage());
+        }
+    }
+
+    /**
+     * Sends the payment-confirmation email to the institute — once per batch,
+     * guarded by {@code paymentNotifiedAt}. Only ever called AFTER the payment
+     * status has been persisted as PAID, so a confirmation can never be sent
+     * for an unverified or failed payment.
+     */
+    private void notifyPaymentConfirmed(CertificateBatch batch) {
+        try {
+            if (batch.getPaymentNotifiedAt() != null) return;   // already notified
+            if (batch.getPaymentStatus() != PaymentStatus.PAID) return;  // safety re-check
+            Institute inst = batch.getInstitute();
+            String contactEmail = inst.getContactEmail();
+            String contactName  = inst.getContactPersonName() != null
+                    ? inst.getContactPersonName() : inst.getName();
+
+            if (contactEmail != null && !contactEmail.isBlank()
+                    && batch.getUtrNumber() != null && !batch.getUtrNumber().isBlank()) {
+                emailService.sendPaymentConfirmationEmail(
+                        contactEmail, contactName, inst.getName(),
+                        batch.getBatchCode(), batch.getUtrNumber(),
+                        batch.getTotalAmount());
+            }
+            batch.setPaymentNotifiedAt(LocalDateTime.now());
+            batchRepository.save(batch);
+        } catch (Exception e) {
+            log.warn("Payment notification failed for batch {}: {}",
+                    batch.getBatchCode(), e.getMessage());
+        }
     }
 
     // ══════════════════════════════════════════════════════════
@@ -471,6 +542,8 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
                 "Payment verified for batch " + batch.getBatchCode()
                         + " (UTR " + batch.getUtrNumber() + ", amount " + batch.getTotalAmount() + ")", null);
 
+        notifyPaymentConfirmed(batch);
+
         return loadDetail(batch.getId());
     }
 
@@ -564,10 +637,11 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         // Notify institute once per batch
         try {
             Institute inst = batch.getInstitute();
-            emailService.sendCertificateReadyEmail(
-                    inst.getContactEmail(), inst.getContactPersonName(),
-                    inst.getName(), batch.getType() + " batch " + batch.getBatchCode(),
-                    batch.getBatchCode());
+            String contactName = inst.getContactPersonName() != null
+                    ? inst.getContactPersonName() : inst.getName();
+            emailService.sendBatchCertificatesReadyEmail(
+                    inst.getContactEmail(), contactName, inst.getName(),
+                    batch.getBatchCode(), issued);
         } catch (Exception e) {
             log.warn("Batch-ready email failed for {}: {}", batch.getBatchCode(), e.getMessage());
         }

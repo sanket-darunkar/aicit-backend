@@ -337,6 +337,264 @@ public class EmailService {
         send(toEmail, subject, body, htmlShell("Certificate Issued", inner));
     }
 
+    /**
+     * Bulk/single application confirmation — sent when a batch is created.
+     * Carries Application ID, student count, certificate rate, total amount,
+     * and the current application status. For large counts the email is a
+     * summary with a secure portal link (no student list in the email body).
+     */
+    @Async
+    public void sendBatchApplicationConfirmationEmail(String toEmail, String contactName,
+                                                        String instituteName, String batchCode,
+                                                        int certificateCount,
+                                                        java.math.BigDecimal unitAmount,
+                                                        java.math.BigDecimal totalAmount,
+                                                        String batchType) {
+        String subject = "AICIT – Application Received | " + batchCode;
+        String batchesUrl = frontendUrl + "/institute/batches";
+        String displayRate = "₹" + unitAmount.toPlainString();
+        String displayTotal = "₹" + totalAmount.toPlainString();
+        boolean isBulk = "BULK".equalsIgnoreCase(batchType);
+
+        String body = String.format("""
+                ╔══════════════════════════════════════════════════╗
+                          ALL INDIA COUNCIL FOR INFORMATION TECHNOLOGY
+                                     AICIT Platform
+                ╚══════════════════════════════════════════════════╝
+                Dear %s,
+
+                Your %s certificate application has been received and is now
+                awaiting payment.
+
+                ─────────────────────────────────────────────────
+                  Application ID        : %s
+                  Certificates          : %d
+                  Rate per certificate  : %s
+                  Total Amount          : %s
+                  Application Status    : Awaiting payment
+                ─────────────────────────────────────────────────
+
+                NEXT STEP — PAYMENT
+                Complete the UPI payment for the total amount, then submit
+                your UTR / transaction reference in the Institute Portal:
+                  %s
+
+                The individual student records for this application can be
+                reviewed in your Institute Portal (Batches section).
+
+                ─────────────────────────────────────────────────
+                  Need help? Contact us at info@aicit.org.in
+                  Phone: +91 8888723485
+                ─────────────────────────────────────────────────
+
+                Best regards,
+                AICIT Team
+                """,
+                contactName,
+                isBulk ? "bulk" : "single",
+                batchCode, certificateCount, displayRate, displayTotal,
+                batchesUrl);
+
+        String inner =
+              "<p>Dear <strong>" + esc(contactName) + "</strong>,</p>"
+            + "<p>Your <strong>" + (isBulk ? "bulk" : "single") + " certificate application</strong> "
+            + "for <strong>" + esc(instituteName) + "</strong> has been received and is now "
+            + "awaiting payment.</p>"
+            + infoPanel(new String[][]{
+                  {"Application ID",      esc(batchCode)},
+                  {"Certificates",        String.valueOf(certificateCount)},
+                  {"Rate per certificate", esc(displayRate)},
+                  {"Total Amount",        esc(displayTotal)},
+                  {"Application Status",  "Awaiting payment"},
+              })
+            + "<p style=\"margin:12px 0 4px;color:" + NAVY + ";font-weight:bold;\">Next step — payment</p>"
+            + "<p style=\"margin:0;\">Complete the UPI payment for the total amount, then submit your "
+            + "UTR / transaction reference in the Institute Portal. "
+            + (certificateCount > 20
+                ? "Because this application contains " + certificateCount
+                  + " certificates, the individual student records are available in the portal "
+                  + "via the secure link below rather than in this email."
+                : "You can review the individual student records in the portal.")
+            + "</p>"
+            + primaryButton("Open Your Applications", batchesUrl)
+            + "<p style=\"color:" + MUTED + ";font-size:12px;\">If you did not submit this application, "
+            + "contact us at info@aicit.org.in immediately.</p>";
+
+        send(toEmail, subject, body, htmlShell("Application Received", inner));
+    }
+
+    /**
+     * Payment confirmation — sent ONLY after an admin verifies the payment
+     * (batch paymentStatus == PAID). Carries the UTR/transaction ID, the
+     * total amount paid, and the payment status.
+     */
+    @Async
+    public void sendPaymentConfirmationEmail(String toEmail, String contactName,
+                                               String instituteName, String batchCode,
+                                               String utrNumber,
+                                               java.math.BigDecimal totalAmount) {
+        String subject = "AICIT – Payment Confirmed | " + batchCode;
+        String batchesUrl = frontendUrl + "/institute/batches";
+        String displayTotal = "₹" + totalAmount.toPlainString();
+        String paidAtStr = java.time.format.DateTimeFormatter
+                .ofPattern("dd MMM yyyy, hh:mm a").format(java.time.LocalDateTime.now());
+
+        String body = String.format("""
+                ╔══════════════════════════════════════════════════╗
+                          ALL INDIA COUNCIL FOR INFORMATION TECHNOLOGY
+                                     AICIT Platform
+                ╚══════════════════════════════════════════════════╝
+                Dear %s,
+
+                Your payment for certificate application %s has been
+                verified and confirmed. Thank you!
+
+                ─────────────────────────────────────────────────
+                  Application ID      : %s
+                  Transaction ID (UTR): %s
+                  Total Amount Paid   : %s
+                  Payment Status      : CONFIRMED
+                  Verified On         : %s
+                ─────────────────────────────────────────────────
+
+                WHAT HAPPENS NEXT
+                AICIT will now prepare your certificates. You can track the
+                application status in the Institute Portal:
+                  %s
+
+                ─────────────────────────────────────────────────
+                  Need help? Contact us at info@aicit.org.in
+                  Phone: +91 8888723485
+                ─────────────────────────────────────────────────
+
+                Best regards,
+                AICIT Team
+                """,
+                contactName, batchCode, batchCode, utrNumber,
+                displayTotal, paidAtStr, batchesUrl);
+
+        String inner =
+              "<p>Dear <strong>" + esc(contactName) + "</strong>,</p>"
+            + "<p>Your payment for certificate application "
+            + "<strong>" + esc(batchCode) + "</strong> has been verified and confirmed. "
+            + "Thank you!</p>"
+            + infoPanel(new String[][]{
+                  {"Application ID",       esc(batchCode)},
+                  {"Transaction ID (UTR)", esc(utrNumber)},
+                  {"Total Amount Paid",    esc(displayTotal)},
+                  {"Payment Status",       "<span style=\"color:#15803d;font-weight:bold;\">&#10003; CONFIRMED</span>"},
+                  {"Verified On",          esc(paidAtStr)},
+              })
+            + "<p style=\"margin:12px 0 4px;color:" + NAVY + ";font-weight:bold;\">What happens next</p>"
+            + "<p style=\"margin:0;\">AICIT will now prepare your certificates. "
+            + "You can track the application status in the Institute Portal.</p>"
+            + primaryButton("Track Your Application", batchesUrl)
+            + "<p style=\"color:" + MUTED + ";font-size:12px;\">Keep this email for your records. "
+            + "The UTR above is your proof of payment.</p>";
+
+        send(toEmail, subject, body, htmlShell("Payment Confirmed", inner));
+    }
+
+    /**
+     * Admin notification — sent to every admin user when a new (bulk or
+     * single) certificate application is created. Includes a link to review
+     * the application and all its student records in the admin console.
+     */
+    @Async
+    public void sendAdminBatchNotification(String adminEmail,
+                                            String instituteName, String batchCode,
+                                            int certificateCount,
+                                            java.math.BigDecimal unitAmount,
+                                            java.math.BigDecimal totalAmount,
+                                            String batchType) {
+        String subject = "AICIT Admin – New " + ("BULK".equalsIgnoreCase(batchType) ? "Bulk" : "Single")
+                + " Application | " + batchCode + " (" + certificateCount + " certs)";
+        String adminBatchesUrl = frontendUrl + "/admin/batches";
+        String displayRate = "₹" + unitAmount.toPlainString();
+        String displayTotal = "₹" + totalAmount.toPlainString();
+
+        String body = String.format("""
+                New certificate application submitted.
+
+                Institute            : %s
+                Application ID       : %s
+                Type                 : %s
+                Certificates         : %d
+                Rate per certificate : %s
+                Total Amount         : %s
+
+                Review the application and its student records:
+                  %s
+
+                — AICIT Platform (automated notification)
+                """,
+                instituteName, batchCode,
+                "BULK".equalsIgnoreCase(batchType) ? "Bulk" : "Single",
+                certificateCount, displayRate, displayTotal, adminBatchesUrl);
+
+        String inner =
+              "<p>A new certificate application has been submitted.</p>"
+            + infoPanel(new String[][]{
+                  {"Institute",            esc(instituteName)},
+                  {"Application ID",       esc(batchCode)},
+                  {"Type",                "BULK".equalsIgnoreCase(batchType) ? "Bulk" : "Single"},
+                  {"Certificates",        String.valueOf(certificateCount)},
+                  {"Rate per certificate", esc(displayRate)},
+                  {"Total Amount",        esc(displayTotal)},
+              })
+            + "<p style=\"margin:0;\">Review the application and all its student records in the "
+            + "admin console:</p>"
+            + primaryButton("Open Admin Console", adminBatchesUrl);
+
+        send(adminEmail, subject, body, htmlShell("New Certificate Application", inner));
+    }
+
+    /**
+     * Batch-processed notification — sent when an admin processes a batch and
+     * all its certificates are issued. Replaces the old hack of stuffing the
+     * batch code into the single-cert email's studentName parameter.
+     */
+    @Async
+    public void sendBatchCertificatesReadyEmail(String toEmail, String contactName,
+                                                 String instituteName, String batchCode,
+                                                 int certificateCount) {
+        String subject = "AICIT – Certificates Issued | " + batchCode;
+        String batchesUrl = frontendUrl + "/institute/batches";
+
+        String body = String.format("""
+                Dear %s,
+
+                All %d certificates from application %s have been issued.
+                The physical certificates will be prepared by AICIT.
+
+                Each certificate can be verified online using its
+                certificate number (see Institute Portal).
+
+                Application: %s
+                Portal: %s
+
+                Best regards,
+                AICIT Team
+                """,
+                contactName, certificateCount, batchCode, batchCode, batchesUrl);
+
+        String inner =
+              "<p>Dear <strong>" + esc(contactName) + "</strong>,</p>"
+            + "<p>All <strong>" + certificateCount + "</strong> certificates from application "
+            + "<strong>" + esc(batchCode) + "</strong> for <strong>" + esc(instituteName) + "</strong> "
+            + "have been issued. The physical certificates will be prepared by AICIT.</p>"
+            + infoPanel(new String[][]{
+                  {"Application",   esc(batchCode)},
+                  {"Certificates", String.valueOf(certificateCount)},
+                  {"Status",       "<span style=\"color:#15803d;font-weight:bold;\">&#10003; Issued</span>"},
+              })
+            + "<p style=\"margin:0;\">Each certificate can be verified online using its certificate "
+            + "number, which you can view in the Institute Portal (Certificates section).</p>"
+            + primaryButton("View Your Certificates", batchesUrl);
+
+        send(toEmail, subject, body, htmlShell("Certificates Issued", inner));
+    }
+
     // ── HTML email building ───────────────────────────────────
     // Email clients strip <style>/classes and don't support flex/grid, so every
     // style here is INLINE and the layout is table-based. Palette: deep navy

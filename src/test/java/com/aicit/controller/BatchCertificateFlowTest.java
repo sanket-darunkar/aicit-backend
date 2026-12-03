@@ -371,6 +371,73 @@ class BatchCertificateFlowTest {
                 .andExpect(status().isForbidden());
     }
 
+    // ── EMAIL NOTIFICATION FLAGS (idempotency) ────────────────
+
+    @Test @DisplayName("Notifications: application flag set after bulk create, rate stored on batch")
+    void bulk_create_sets_notification_flag_and_rate() throws Exception {
+        Map<String, Object> body = Map.of("rows", List.of(
+                Map.of("studentId", "S-001", "course", "DCA-T",
+                       "marks", "80", "grade", "A", "amount", 100),
+                Map.of("studentId", "S-002", "course", "DCA-T",
+                       "marks", "70", "grade", "B", "amount", 100)));
+
+        String resp = mvc.perform(post("/api/institute/batches/bulk/rows")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.batch.totalAmount").value(200))
+                .andExpect(jsonPath("$.data.batch.unitAmount").value(100))
+                .andReturn().getResponse().getContentAsString();
+
+        Long batchId = mapper.readTree(resp).at("/data/batch/id").asLong();
+        CertificateBatch batch = batchRepository.findById(batchId).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(batch.getApplicationNotifiedAt()).isNotNull();
+        org.assertj.core.api.Assertions.assertThat(batch.getPaymentNotifiedAt()).isNull();
+    }
+
+    @Test @DisplayName("Notifications: payment flag set only after admin verifies payment")
+    void payment_verification_sets_payment_flag() throws Exception {
+        Long batchId = createSingle(student1.getId());
+
+        // Before verification: no payment notification flag
+        CertificateBatch before = batchRepository.findById(batchId).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(before.getApplicationNotifiedAt()).isNotNull();
+        org.assertj.core.api.Assertions.assertThat(before.getPaymentNotifiedAt()).isNull();
+
+        submitUtr(batchId, "UTRNOTIF12345");
+
+        // UTR submitted (VERIFICATION_PENDING) is NOT a successful payment yet
+        CertificateBatch pending = batchRepository.findById(batchId).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(pending.getPaymentNotifiedAt()).isNull();
+
+        // Admin verifies → PAID → confirmation flagged
+        verifyPayment(batchId);
+        CertificateBatch paid = batchRepository.findById(batchId).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(paid.getPaymentNotifiedAt()).isNotNull();
+
+        // A second verify attempt fails (already PAID) → no duplicate confirmation path
+        mvc.perform(post("/api/admin/batches/{id}/verify-payment", batchId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test @DisplayName("Notifications: rejected payment never sets the payment flag")
+    void rejected_payment_never_notified() throws Exception {
+        Long batchId = createSingle(student1.getId());
+        submitUtr(batchId, "UTRREJ12345");
+
+        mvc.perform(post("/api/admin/batches/{id}/reject-payment", batchId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("reason", "not found"))))
+                .andExpect(status().isOk());
+
+        CertificateBatch rejected = batchRepository.findById(batchId).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(rejected.getPaymentNotifiedAt()).isNull();
+    }
+
     // ── Helpers ───────────────────────────────────────────────
 
     private Long createSingle(Long studentId) throws Exception {
