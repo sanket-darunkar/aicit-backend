@@ -105,9 +105,14 @@ public class InstituteStudentController {
             @PathVariable Long id,
             HttpServletRequest request) {
         Long instituteId = getInstituteId(request);
-        byte[] photo = studentService.getPhoto(instituteId, id);
-        if (photo == null) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).body(photo);
+        // Photo + its real stored MIME type (PNG uploads must be served as
+        // image/png — a mismatched type is blocked by X-Content-Type-Options).
+        var photoAndMime = studentService.getPhotoWithMimeType(instituteId, id);
+        if (photoAndMime == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(
+                        photoAndMime.mimeType() != null ? photoAndMime.mimeType() : "image/jpeg"))
+                .body(photoAndMime.data());
     }
 
     // ── Helpers ───────────────────────────────────────────────

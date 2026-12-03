@@ -158,6 +158,14 @@ public class StudentServiceImpl implements StudentService {
         return findOrThrow(instituteId, studentId).getPhotoData();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PhotoWithMime getPhotoWithMimeType(Long instituteId, Long studentId) {
+        Student s = findOrThrow(instituteId, studentId);
+        if (s.getPhotoData() == null) return null;
+        return new PhotoWithMime(s.getPhotoData(), s.getPhotoMimeType());
+    }
+
     // ── Admin platform-wide ──────────────────────────────────
 
     @Override

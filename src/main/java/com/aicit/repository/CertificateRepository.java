@@ -44,10 +44,6 @@ public interface CertificateRepository extends JpaRepository<Certificate, Long> 
             @Param("courseId")        Long courseId,
             @Param("excludedStatuses") java.util.List<Certificate.Status> excludedStatuses);
 
-    // Max cert number for year prefix (to generate next sequential number)
-    @Query("SELECT c.certificateNumber FROM Certificate c WHERE c.certificateNumber LIKE :prefix%")
-    List<String> findCertNumbersByPrefix(@Param("prefix") String prefix);
-
     // All certificates belonging to a batch — blob-free version for list/response views
     @Query(value = """
         SELECT c.id, c.certificate_number, c.institute_id, c.student_id,

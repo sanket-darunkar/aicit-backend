@@ -62,9 +62,12 @@ public class InstituteServiceImpl implements InstituteService {
     @Override
     @Transactional
     public InstituteResponse register(InstituteRegistrationRequest req) {
-        if (instituteRepository.existsByContactEmail(req.getContactEmail())) {
+        // Emails are case-insensitive by convention — normalise at the boundary so
+        // later lookups (login, duplicate check, forgot-password) always match.
+        String email = req.getContactEmail().trim().toLowerCase();
+        if (instituteRepository.existsByContactEmail(email)) {
             throw new DataConflictException(
-                    "An application already exists for email: " + req.getContactEmail());
+                    "An application already exists for email: " + email);
         }
 
         Institute institute = Institute.builder()
@@ -79,7 +82,7 @@ public class InstituteServiceImpl implements InstituteService {
                 .pinCode(req.getPinCode())
                 .websiteUrl(req.getWebsiteUrl())
                 .contactPersonName(req.getContactPersonName())
-                .contactEmail(req.getContactEmail())
+                .contactEmail(email)
                 .contactMobile(req.getContactMobile())
                 .status(Institute.Status.PENDING_REVIEW)
                 .build();

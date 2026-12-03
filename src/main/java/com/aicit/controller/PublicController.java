@@ -211,23 +211,30 @@ public class PublicController {
                     "If that email is registered, a new password has been sent."));
         }
 
-        instituteUserRepository.findByEmail(email).ifPresent(user -> {
+        // Legacy accounts may hold mixed-case emails — try both forms.
+        InstituteUser user = instituteUserRepository.findByEmail(email)
+                .or(() -> instituteUserRepository.findByEmail(
+                        email.substring(0, 1).toUpperCase() + email.substring(1)))
+                .orElse(null);
+
+        if (user != null) {
             // Only reset for active users of approved institutes
-            if (!user.isActive()) return;
-            if (user.getInstitute().getStatus() != com.aicit.entity.Institute.Status.APPROVED) return;
+            if (user.isActive()
+                    && user.getInstitute().getStatus() == com.aicit.entity.Institute.Status.APPROVED) {
 
-            String newPassword = UUID.randomUUID().toString().substring(0, 10);
-            user.setPassword(passwordEncoder.encode(newPassword));
-            instituteUserRepository.save(user);
+                String newPassword = UUID.randomUUID().toString().substring(0, 10);
+                user.setPassword(passwordEncoder.encode(newPassword));
+                instituteUserRepository.save(user);
 
-            log.info("Password reset requested for institute user: {}", email);
+                log.info("Password reset requested for institute user: {}", user.getEmail());
 
-            emailService.sendPasswordResetEmail(
-                    user.getEmail(),
-                    user.getFullName(),
-                    user.getInstitute().getName(),
-                    newPassword);
-        });
+                emailService.sendPasswordResetEmail(
+                        user.getEmail(),
+                        user.getFullName(),
+                        user.getInstitute().getName(),
+                        newPassword);
+            }
+        }
 
         return ResponseEntity.ok(ApiResponse.success(
                 "If that email is registered, a new password has been sent."));

@@ -18,6 +18,12 @@ public interface StudentService {
     void                  delete(Long instituteId, Long studentId);
     byte[]                getPhoto(Long instituteId, Long studentId);
 
+    /** Photo bytes + its stored MIME type. */
+    record PhotoWithMime(byte[] data, String mimeType) {}
+
+    /** Student photo and its MIME type, or null when the student has no photo. */
+    PhotoWithMime getPhotoWithMimeType(Long instituteId, Long studentId);
+
     // Admin platform-wide (no institute fence)
     PagedResponse<StudentResponse> listAll(String search, Long instituteId, int page, int size);
     StudentResponse       adminGetById(Long studentId);

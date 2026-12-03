@@ -314,6 +314,36 @@ class BatchCertificateFlowTest {
                 .andExpect(jsonPath("$.data.certificates[0].certificateNumber").isNotEmpty());
     }
 
+    @Test @DisplayName("Issue date: institute-supplied date survives batch processing")
+    void issue_date_preserved_through_processing() throws Exception {
+        // Create a bulk batch with an explicit issue date
+        Map<String, Object> body = Map.of("rows", List.of(
+                Map.of("studentId", "S-001", "course", "DCA-T",
+                       "marks", "80", "grade", "A", "amount", 100,
+                       "issueDate", "2026-03-12"),
+                Map.of("studentId", "S-002", "course", "DCA-T",
+                       "marks", "70", "grade", "B", "amount", 100,
+                       "issueDate", "2026-03-12")));
+
+        String resp = mvc.perform(post("/api/institute/batches/bulk/rows")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long batchId = mapper.readTree(resp).at("/data/batch/id").asLong();
+
+        submitUtr(batchId, "UTRISSUE12345");
+        verifyPayment(batchId);
+        mvc.perform(post("/api/admin/batches/{id}/process", batchId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                // The user-entered issue date must NOT be replaced by "today"
+                .andExpect(jsonPath("$.data.certificates[0].issueDate").value("2026-03-12"))
+                .andExpect(jsonPath("$.data.certificates[1].issueDate").value("2026-03-12"));
+    }
+
     @Test @DisplayName("Payment gate: cannot process before payment is verified")
     void process_before_payment_rejected() throws Exception {
         Long batchId = createSingle(student1.getId());

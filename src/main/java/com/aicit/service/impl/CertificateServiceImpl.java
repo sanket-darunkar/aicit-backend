@@ -186,7 +186,11 @@ public class CertificateServiceImpl implements CertificateService {
         cert.setStatus(Certificate.Status.APPROVED);
         cert.setReviewedBy(admin);
         cert.setReviewedAt(LocalDateTime.now());
-        cert.setIssueDate(LocalDate.now());
+        // Preserve the issue date the institute entered; default to today only
+        // when it was never set.
+        if (cert.getIssueDate() == null) {
+            cert.setIssueDate(LocalDate.now());
+        }
 
         if (StringUtils.hasText(req.getMarks())) cert.setMarks(req.getMarks());
         if (StringUtils.hasText(req.getGrade())) cert.setGrade(req.getGrade());

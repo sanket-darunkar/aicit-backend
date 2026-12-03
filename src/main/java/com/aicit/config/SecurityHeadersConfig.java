@@ -30,11 +30,11 @@ public class SecurityHeadersConfig {
             HttpServletResponse res = (HttpServletResponse) response;
             res.setHeader("X-Content-Type-Options",    "nosniff");
             res.setHeader("X-Frame-Options",            "DENY");
-            res.setHeader("X-XSS-Protection",           "1; mode=block");
             res.setHeader("Referrer-Policy",            "strict-origin-when-cross-origin");
             res.setHeader("Permissions-Policy",         "geolocation=(), microphone=(), camera=()");
-            // HSTS – only in production (HTTP in dev)
-            // res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");
+            // HSTS — browsers apply this only over HTTPS, so it is safe to send
+            // unconditionally (ignored on plain-HTTP dev).
+            res.setHeader("Strict-Transport-Security",   "max-age=31536000; includeSubDomains");
             chain.doFilter(request, response);
         }
     }

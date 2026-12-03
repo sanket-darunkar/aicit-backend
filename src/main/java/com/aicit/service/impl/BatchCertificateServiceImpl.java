@@ -619,7 +619,11 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
             cert.setStatus(Certificate.Status.ISSUED);
             cert.setReviewedBy(admin);
             cert.setReviewedAt(LocalDateTime.now());
-            cert.setIssueDate(LocalDate.now());
+            // Preserve the issue date the institute entered (used for offline
+            // physical preparation); default to today only when it was never set.
+            if (cert.getIssueDate() == null) {
+                cert.setIssueDate(LocalDate.now());
+            }
             certificateRepository.save(cert);
             issued++;
         }

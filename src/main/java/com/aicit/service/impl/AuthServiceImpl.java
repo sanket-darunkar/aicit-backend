@@ -31,7 +31,9 @@ public class AuthServiceImpl implements com.aicit.service.AuthService {
     @Override
     @Transactional
     public LoginResponse adminLogin(LoginRequest request) {
-        AdminUser admin = adminUserRepository.findByEmail(request.getEmail())
+        // Emails are stored lowercase — normalise the lookup.
+        String email = request.getEmail().trim().toLowerCase();
+        AdminUser admin = adminUserRepository.findByEmail(email)
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password."));
 
         if (!admin.isActive()) {
@@ -62,7 +64,9 @@ public class AuthServiceImpl implements com.aicit.service.AuthService {
     @Override
     @Transactional
     public LoginResponse instituteLogin(LoginRequest request) {
-        InstituteUser user = instituteUserRepository.findByEmail(request.getEmail())
+        // Emails are stored lowercase — normalise the lookup.
+        String email = request.getEmail().trim().toLowerCase();
+        InstituteUser user = instituteUserRepository.findByEmail(email)
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password."));
 
         if (!user.isActive()) {
