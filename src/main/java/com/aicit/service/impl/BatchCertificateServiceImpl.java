@@ -333,7 +333,15 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         BigDecimal total = resolved.stream()
                 .map(r -> r.amount() != null ? r.amount() : UNIT_AMOUNT)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        CertificateBatch batch = newBatchWithTotal(institute, CertificateBatch.Type.BULK, resolved.size(), total);
+        // Derive unit amount: use common rate when all rows share the same amount,
+        // otherwise derive from total/count so the stored unitAmount is consistent.
+        BigDecimal firstAmt = resolved.isEmpty() ? UNIT_AMOUNT
+                : (resolved.get(0).amount() != null ? resolved.get(0).amount() : UNIT_AMOUNT);
+        boolean allSameRate = resolved.stream()
+                .allMatch(r -> (r.amount() != null ? r.amount() : UNIT_AMOUNT).compareTo(firstAmt) == 0);
+        BigDecimal unitAmt = allSameRate ? firstAmt
+                : total.divide(BigDecimal.valueOf(resolved.size()), 2, java.math.RoundingMode.HALF_UP);
+        CertificateBatch batch = newBatchWithTotal(institute, CertificateBatch.Type.BULK, resolved.size(), unitAmt, total);
         batch.setSubmittedBy(resolveInstituteUser(instituteUserId));
         batch = batchRepository.save(batch);
         final CertificateBatch savedBatch = batch;
@@ -633,17 +641,26 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
 
     /** Legacy: all certs share UNIT_AMOUNT. */
     private CertificateBatch newBatch(Institute institute, CertificateBatch.Type type, int count) {
-        return newBatchWithTotal(institute, type, count, UNIT_AMOUNT.multiply(BigDecimal.valueOf(count)));
+        return newBatchWithTotal(institute, type, count, UNIT_AMOUNT, UNIT_AMOUNT.multiply(BigDecimal.valueOf(count)));
     }
     /** Creates a batch with an explicitly provided total (sum of per-cert amounts). */
     private CertificateBatch newBatchWithTotal(Institute institute, CertificateBatch.Type type,
                                                int count, BigDecimal total) {
+        // Derive per-cert unit from total/count when count > 0; fallback to UNIT_AMOUNT
+        BigDecimal unit = (count > 0)
+                ? total.divide(BigDecimal.valueOf(count), 2, java.math.RoundingMode.HALF_UP)
+                : UNIT_AMOUNT;
+        return newBatchWithTotal(institute, type, count, unit, total);
+    }
+    /** Creates a batch with an explicit unit amount and total. */
+    private CertificateBatch newBatchWithTotal(Institute institute, CertificateBatch.Type type,
+                                               int count, BigDecimal unitAmt, BigDecimal total) {
         return CertificateBatch.builder()
                 .batchCode(generateUniqueBatchCode())
                 .institute(institute)
                 .type(type)
                 .certificateCount(count)
-                .unitAmount(UNIT_AMOUNT)
+                .unitAmount(unitAmt != null ? unitAmt : UNIT_AMOUNT)
                 .totalAmount(total)
                 .paymentStatus(PaymentStatus.PENDING)
                 .batchStatus(CertificateBatch.BatchStatus.DRAFT)
