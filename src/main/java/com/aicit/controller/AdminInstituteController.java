@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -166,6 +167,33 @@ public class AdminInstituteController {
     public ResponseEntity<ApiResponse<StudentResponse>> getStudent(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success("Student retrieved",
                 studentService.adminGetById(id)));
+    }
+
+    @GetMapping("/students/{id}/photo")
+    @Operation(summary = "Download a student's registration photo (admin)",
+               description = "Full-size passport photo in its stored format (JPEG/PNG). "
+                             + "Used by the admin certificate processing screens.")
+    public ResponseEntity<byte[]> getStudentPhoto(@PathVariable Long id) {
+        var photo = studentService.adminGetPhoto(id);
+        if (photo == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(
+                        photo.mimeType() != null ? photo.mimeType() : "image/jpeg"))
+                .header("Content-Disposition", "attachment; filename=\"student-" + id + "\"")
+                .header("Cache-Control", "private, max-age=300")
+                .body(photo.data());
+    }
+
+    @GetMapping("/students/{id}/photo/thumbnail")
+    @Operation(summary = "Downscaled student photo thumbnail (admin)",
+               description = "128px JPEG for list views. 404 when the student has no photo.")
+    public ResponseEntity<byte[]> getStudentPhotoThumbnail(@PathVariable Long id) {
+        byte[] thumb = studentService.adminGetPhotoThumbnail(id);
+        if (thumb == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_JPEG)
+                .header("Cache-Control", "private, max-age=300")
+                .body(thumb);
     }
 
     // ── Helpers ───────────────────────────────────────────────

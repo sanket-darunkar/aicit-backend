@@ -131,6 +131,38 @@ public class AdminCertificateController {
                 .body(png);
     }
 
+    // ── Student photos (certificate processing) ──────────────
+
+    @GetMapping("/certificates/{id}/student-photo")
+    @Operation(summary = "Download the linked student's registration photo (admin)",
+               description = "Full-size passport photo in its stored format (JPEG/PNG). 404 when missing.")
+    public ResponseEntity<byte[]> studentPhoto(@PathVariable Long id) {
+        var photo = certService.adminGetStudentPhoto(id);
+        if (photo == null) return ResponseEntity.notFound().build();
+        MediaType type = MediaType.parseMediaType(
+                photo.mimeType() != null ? photo.mimeType() : "image/jpeg");
+        String ext = photo.mimeType() != null && photo.mimeType().equalsIgnoreCase("image/png")
+                ? "png" : "jpg";
+        return ResponseEntity.ok()
+                .contentType(type)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"student-photo-" + id + "." + ext + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
+                .body(photo.data());
+    }
+
+    @GetMapping("/certificates/{id}/student-photo/thumbnail")
+    @Operation(summary = "Downscaled student photo thumbnail for a certificate (admin)",
+               description = "128px JPEG for list rows and lazy-loaded thumbnails. 404 when missing.")
+    public ResponseEntity<byte[]> studentPhotoThumbnail(@PathVariable Long id) {
+        byte[] thumb = certService.adminGetStudentPhotoThumbnail(id);
+        if (thumb == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_JPEG)
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
+                .body(thumb);
+    }
+
     // ── Mail Diagnostics ──────────────────────────────────────
 
     @PostMapping("/mail/test")

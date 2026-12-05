@@ -61,7 +61,10 @@ public class StudentResponse {
                 .pinCode(s.getPinCode())
                 .qualification(s.getQualification())
                 .status(s.getStatus().name())
-                .hasPhoto(s.getPhotoData() != null)
+                // Computed from photoMimeType — works for the blob-free list
+                // queries too (they CAST photo_data to NULL, so photoData is
+                // always null there even when a photo exists).
+                .hasPhoto(s.getPhotoMimeType() != null)
                 .notes(s.getNotes())
                 .createdAt(s.getCreatedAt())
                 .updatedAt(s.getUpdatedAt())

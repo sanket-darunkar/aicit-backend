@@ -26,6 +26,9 @@ public class CsvValidationResponse {
     private List<ValidRow>   validRows;
     private List<InvalidRow> invalidRows;
 
+    /** Valid rows whose student record has NO passport photo on file. */
+    private int missingPhotoCount;
+
     @Getter @Builder @NoArgsConstructor @AllArgsConstructor
     public static class ValidRow {
         private int    rowNumber;
@@ -37,6 +40,8 @@ public class CsvValidationResponse {
         private String grade;
         private java.time.LocalDate   issueDate;
         private java.math.BigDecimal  amount;
+        /** False when the student's registration photo is missing. */
+        private boolean photoAvailable;
     }
 
     @Getter @Builder @NoArgsConstructor @AllArgsConstructor

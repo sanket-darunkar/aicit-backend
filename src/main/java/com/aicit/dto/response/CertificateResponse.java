@@ -23,8 +23,16 @@ public class CertificateResponse {
     private String        certificateNumber;
     private Long          instituteId;
     private String        instituteName;
+    /** Institute (centre) code, e.g. AICIT-INST-0001 */
+    private String        instituteCode;
     private Long          studentId;
     private String        studentName;
+    /** Institute's own student code (students.student_id) */
+    private String        studentCode;
+    private String        studentMobile;
+    private LocalDate     studentDob;
+    /** True when the linked student record has a passport photo on file. */
+    private boolean       hasPhoto;
     private String        courseName;
     private String        certificateType;  // "AICIT" | "TYPING" — derived from course name
     private String        marks;
@@ -53,8 +61,15 @@ public class CertificateResponse {
                 .certificateNumber(c.getCertificateNumber())
                 .instituteId(c.getInstitute().getId())
                 .instituteName(c.getInstitute().getName())
+                .instituteCode(c.getInstitute().getInstituteCode())
                 .studentId(c.getStudent().getId())
                 .studentName(c.getStudent().getFirstName() + " " + c.getStudent().getSurname())
+                .studentCode(c.getStudent().getStudentId())
+                .studentMobile(c.getStudent().getOwnMobile())
+                .studentDob(c.getStudent().getDateOfBirth())
+                // photoMimeType is a plain column, so availability is known
+                // without touching the lazy photo blob.
+                .hasPhoto(c.getStudent().getPhotoMimeType() != null)
                 .courseName(c.getCourse().getName())
                 .certificateType(PdfGeneratorService.isTypingCourse(c.getCourse().getName()) ? "TYPING" : "AICIT")
                 .marks(c.getMarks())

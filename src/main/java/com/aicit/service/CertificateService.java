@@ -33,4 +33,10 @@ public interface CertificateService {
      * Use this to refresh certificates after a template or positioning change.
      */
     CertificateResponse regeneratePdf(Long certId, Long adminId);
+
+    /** Photo of the student linked to a certificate, in its stored format. Null when none. */
+    StudentService.PhotoWithMime adminGetStudentPhoto(Long certId);
+
+    /** 128px JPEG thumbnail of the student linked to a certificate. Null when none. */
+    byte[] adminGetStudentPhotoThumbnail(Long certId);
 }

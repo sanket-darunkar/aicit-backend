@@ -57,6 +57,19 @@ public interface CertificateRepository extends JpaRepository<Certificate, Long> 
         """, nativeQuery = true)
     List<Certificate> findByBatchIdNoPdf(@Param("batchId") Long batchId);
 
+    /**
+     * Batch certificates with student, course and institute pre-fetched in ONE
+     * query — used by batch detail views and the offline preparation kit.
+     * pdf_data is LAZY and never accessed on this path, so the blob is not read.
+     */
+    @Query("SELECT c FROM Certificate c " +
+           "JOIN FETCH c.student " +
+           "JOIN FETCH c.course " +
+           "JOIN FETCH c.institute " +
+           "WHERE c.batch.id = :batchId " +
+           "ORDER BY c.createdAt ASC")
+    List<Certificate> findByBatchIdFetched(@Param("batchId") Long batchId);
+
     // Full version (with pdf_data) used only by admin ZIP download
     List<Certificate> findByBatchId(Long batchId);
 

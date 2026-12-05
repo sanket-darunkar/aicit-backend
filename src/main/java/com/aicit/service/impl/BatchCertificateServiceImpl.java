@@ -204,6 +204,7 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
                         .grade(safe(row.grade))
                         .issueDate(row.issueDate)
                         .amount(rowAmount)
+                        .photoAvailable(student.getPhotoMimeType() != null)
                         .build());
             } else {
                 invalid.add(CsvValidationResponse.InvalidRow.builder()
@@ -221,6 +222,9 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         BigDecimal total = r.valid().stream()
                 .map(v -> v.getAmount() != null ? v.getAmount() : UNIT_AMOUNT)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        int missingPhotos = (int) r.valid().stream()
+                .filter(v -> !v.isPhotoAvailable())
+                .count();
         return CsvValidationResponse.builder()
                 .totalRows(totalRows)
                 .validCount(r.valid().size())
@@ -229,6 +233,7 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
                 .totalAmount(total)
                 .validRows(r.valid())
                 .invalidRows(r.invalid())
+                .missingPhotoCount(missingPhotos)
                 .build();
     }
 
@@ -761,7 +766,9 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
 
     private BatchResponse loadDetail(Long batchId) {
         CertificateBatch batch = findBatch(batchId);
-        List<CertificateResponse> certs = certificateRepository.findByBatchIdNoPdf(batchId).stream() // blob-free for response
+        // Fetch-joined query: student fields (code, mobile, photo availability)
+        // are mapped without an N+1 of lazy proxy loads on 200-row batches.
+        List<CertificateResponse> certs = certificateRepository.findByBatchIdFetched(batchId).stream()
                 .map(CertificateResponse::from).toList();
         return BatchResponse.withCertificates(batch, certs);
     }

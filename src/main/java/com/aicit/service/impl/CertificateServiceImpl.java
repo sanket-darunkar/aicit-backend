@@ -13,6 +13,7 @@ import com.aicit.service.CertificateService;
 import com.aicit.service.EmailService;
 import com.aicit.service.PdfGeneratorService;
 import com.aicit.util.CertificateNumberGenerator;
+import com.aicit.util.ImageScaler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -330,6 +331,25 @@ public class CertificateServiceImpl implements CertificateService {
         return certificateRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Certificate", id));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.aicit.service.StudentService.PhotoWithMime adminGetStudentPhoto(Long certId) {
+        Certificate cert = findOrThrow(certId);
+        byte[] data = cert.getStudent().getPhotoData();   // lazy blob
+        if (data == null) return null;
+        return new com.aicit.service.StudentService.PhotoWithMime(
+                data, cert.getStudent().getPhotoMimeType());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] adminGetStudentPhotoThumbnail(Long certId) {
+        var photo = adminGetStudentPhoto(certId);
+        if (photo == null) return null;
+        return ImageScaler.thumbnail(photo.data(), 128);
+    }
+
 
     private Certificate findByInstituteOrThrow(Long instituteId, Long certId) {
         return certificateRepository.findByIdAndInstituteId(certId, instituteId)

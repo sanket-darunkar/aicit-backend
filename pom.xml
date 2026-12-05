@@ -148,6 +148,12 @@
             <version>3.5.3</version>
         </dependency>
 
+        <!-- Apache POI – Student_Details.xlsx in the certificate preparation kit -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.2.5</version>
+        </dependency>
         <!-- Bucket4j – rate limiting -->
         <dependency>
             <groupId>com.bucket4j</groupId>

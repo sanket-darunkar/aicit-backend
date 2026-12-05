@@ -6,10 +6,13 @@ import com.aicit.dto.response.BatchResponse;
 import com.aicit.dto.response.PagedResponse;
 import com.aicit.entity.AdminUser;
 import com.aicit.repository.AdminUserRepository;
+import com.aicit.service.AuditLogService;
 import com.aicit.service.BatchCertificateService;
+import com.aicit.service.PreparationKitService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -17,6 +20,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/batches")
@@ -29,6 +35,8 @@ public class AdminBatchController {
 
     private final BatchCertificateService batchService;
     private final AdminUserRepository     adminUserRepository;
+    private final PreparationKitService    preparationKitService;
+    private final AuditLogService         auditLogService;
 
     @GetMapping
     @Operation(summary = "List all batches (filterable by payment status)")
@@ -86,6 +94,54 @@ public class AdminBatchController {
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"batch-" + id + "-certificates.zip\"")
                 .body(zip);
+    }
+
+    // ── Offline Certificate Preparation Kit ───────────────────
+
+    @GetMapping("/{id}/photo-thumbnails")
+    @Operation(summary = "Downscaled student photo thumbnails for the batch (one request)",
+               description = "Returns one base64 JPEG thumbnail (128px) per certificate that has a photo. "
+                             + "Lets the admin review screen show every photo with a single API call "
+                             + "instead of one request per student.")
+    public ResponseEntity<ApiResponse<List<PreparationKitService.Thumb>>> photoThumbnails(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Thumbnails retrieved",
+                preparationKitService.thumbnails(id)));
+    }
+
+    @GetMapping("/{id}/preparation-kit")
+    @Operation(summary = "Download the offline Certificate Preparation Kit (ZIP)",
+               description = "ZIP containing Student_Details.xlsx (all data needed for offline "
+                             + "certificate preparation, including the exact photo file name per row) "
+                             + "and Student_Photos/ with the students' registration photos. "
+                             + "Only available once the batch payment is verified (PAID). "
+                             + "The ZIP is generated on demand and streamed directly — nothing is "
+                             + "stored on the server.")
+    public void downloadPreparationKit(
+            @PathVariable Long id,
+            Authentication auth,
+            HttpServletResponse response) throws IOException {
+
+        // Validate + resolve the file name BEFORE touching the output stream so
+        // error responses still get a JSON body with the proper status code.
+        String filename = preparationKitService.kitFilename(id);
+        AdminUser admin = adminUserRepository.findByEmail(auth.getName())
+                .orElseThrow(() -> new com.aicit.exception.ResourceNotFoundException(
+                        "Authenticated admin user not found: " + auth.getName()));
+
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"" + filename + "\"");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+
+        auditLogService.logAdminAction(admin.getId(), admin.getEmail(),
+                "BATCH_PREPARATION_KIT_DOWNLOADED", "CertificateBatch", id,
+                "Preparation kit downloaded for batch (file " + filename + ")", null);
+
+        // Streams straight to the client; the transaction that keeps lazy photo
+        // blobs readable is held by the service call itself.
+        preparationKitService.writeKit(id, response.getOutputStream());
+        response.flushBuffer();
     }
 
     private Long getAdminId(Authentication auth) {

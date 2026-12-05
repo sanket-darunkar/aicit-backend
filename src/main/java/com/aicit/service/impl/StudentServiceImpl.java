@@ -13,6 +13,7 @@ import com.aicit.repository.InstituteRepository;
 import com.aicit.repository.InstituteUserRepository;
 import com.aicit.repository.StudentRepository;
 import com.aicit.service.StudentService;
+import com.aicit.util.ImageScaler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -183,6 +184,23 @@ public class StudentServiceImpl implements StudentService {
     public StudentResponse adminGetById(Long studentId) {
         return StudentResponse.from(studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student", studentId)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PhotoWithMime adminGetPhoto(Long studentId) {
+        Student s = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student", studentId));
+        if (s.getPhotoData() == null) return null;
+        return new PhotoWithMime(s.getPhotoData(), s.getPhotoMimeType());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] adminGetPhotoThumbnail(Long studentId) {
+        PhotoWithMime photo = adminGetPhoto(studentId);
+        if (photo == null) return null;
+        return ImageScaler.thumbnail(photo.data(), 128);
     }
 
     // ── Helpers ──────────────────────────────────────────────

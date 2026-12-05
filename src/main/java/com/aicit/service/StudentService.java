@@ -27,4 +27,10 @@ public interface StudentService {
     // Admin platform-wide (no institute fence)
     PagedResponse<StudentResponse> listAll(String search, Long instituteId, int page, int size);
     StudentResponse       adminGetById(Long studentId);
+
+    /** Admin access to any student's photo (for certificate processing). Null when none. */
+    PhotoWithMime adminGetPhoto(Long studentId);
+
+    /** Admin access to a downscaled photo thumbnail (JPEG), or null when none. */
+    byte[] adminGetPhotoThumbnail(Long studentId);
 }
