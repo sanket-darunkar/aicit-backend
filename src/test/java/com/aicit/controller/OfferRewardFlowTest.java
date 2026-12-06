@@ -222,6 +222,85 @@ class OfferRewardFlowTest {
         assertThat(otherView.at("/eligible").asBoolean()).isFalse();
         assertThat(otherView.at("/claim").isMissingNode()).isTrue();
     }
+    // ── Single-batch rule (Digital Growth program semantics) ──
+    @Test @DisplayName("Single-batch rule: no accumulation across batches, rate enforced")
+    void single_batch_no_accumulation() throws Exception {
+        long offerId = createOffer(Map.of(
+                "code", "SINGLE_BATCH_TEST",
+                "title", "Digital Growth 2027",
+                "metric", "BATCH_SIZE",
+                "threshold", 3,
+                "discountUnitPrice", 100,
+                "rewardType", "FREE_WEBSITE",
+                "status", "ACTIVE",
+                "startsOn", LocalDate.now(IST).toString()));
+        // Three separate paid ₹100 batches of 1 cert each — must NOT accumulate
+        for (int i = 0; i < 3; i++) {
+            batchRepository.save(CertificateBatch.builder()
+                    .batchCode("BATCH-SB-" + i).institute(institute)
+                    .certificateCount(1).unitAmount(new BigDecimal("100"))
+                    .totalAmount(new BigDecimal("100"))
+                    .type(CertificateBatch.Type.BULK)
+                    .paymentStatus(PaymentStatus.PAID)
+                    .batchStatus(CertificateBatch.BatchStatus.COMPLETED).build());
+        }
+        // A 3-cert batch paid at the standard ₹250 rate does not unlock a
+        // ₹100-rate offer either
+        batchRepository.save(CertificateBatch.builder()
+                .batchCode("BATCH-SB-250").institute(institute)
+                .certificateCount(3).unitAmount(new BigDecimal("250"))
+                .totalAmount(new BigDecimal("750"))
+                .type(CertificateBatch.Type.BULK)
+                .paymentStatus(PaymentStatus.PAID)
+                .batchStatus(CertificateBatch.BatchStatus.COMPLETED).build());
+        com.fasterxml.jackson.databind.JsonNode v = viewFor(offerId);
+        assertThat(v.at("/eligible").asBoolean()).isFalse();
+        assertThat(v.at("/progress").asInt()).isEqualTo(1);   // largest single ₹100 batch
+        // One single ₹100 batch of 3 certs → unlocked
+        CertificateBatch qualifying = batchRepository.save(CertificateBatch.builder()
+                .batchCode("BATCH-SB-OK").institute(institute)
+                .certificateCount(3).unitAmount(new BigDecimal("100"))
+                .totalAmount(new BigDecimal("300"))
+                .type(CertificateBatch.Type.BULK)
+                .paymentStatus(PaymentStatus.PAID)
+                .batchStatus(CertificateBatch.BatchStatus.COMPLETED).build());
+        v = viewFor(offerId);
+        assertThat(v.at("/eligible").asBoolean()).isTrue();
+        assertThat(v.at("/progress").asInt()).isEqualTo(3);
+        assertThat(v.at("/qualifyingBatchCode").asText()).isEqualTo("BATCH-SB-OK");
+        // Claim + duplicate prevention on the single-batch offer
+        mvc.perform(post("/api/institute/offers/" + offerId + "/claim")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tierLabel\":\"STANDARD\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/institute/offers/" + offerId + "/claim")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tierLabel\":\"STANDARD\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    // ── Monthly metric unchanged (cumulative within the month) ─
+    @Test @DisplayName("Monthly offer keeps cumulative counting across the month")
+    void monthly_remains_cumulative() throws Exception {
+        long offerId = createOffer(Map.of(
+                "code", "MONTHLY_CUM_TEST",
+                "title", "Monthly",
+                "metric", "MONTHLY_CERTIFICATES",
+                "threshold", 3,
+                "rewardType", "MEMENTO",
+                "status", "ACTIVE",
+                "startsOn", LocalDate.now(IST).toString()));
+        // Certificates from separate contexts accumulate within the month
+        paidApprovedCert(s1, course);
+        paidApprovedCert(s2, course);
+        paidApprovedCert(s3, course);
+        com.fasterxml.jackson.databind.JsonNode v = viewFor(offerId);
+        assertThat(v.at("/progress").asInt()).isEqualTo(3);
+        assertThat(v.at("/eligible").asBoolean()).isTrue();
+    }
+
     // ── Pricing hook ────────────────────────────────────────
     @Test @DisplayName("Batch-volume offer re-prices a qualifying bulk batch at ₹100/cert")
     void offer_price_applies_to_bulk() throws Exception {

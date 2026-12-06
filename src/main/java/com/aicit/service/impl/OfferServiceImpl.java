@@ -403,10 +403,26 @@ public class OfferServiceImpl implements OfferService {
     private Eligibility evaluate(Long instituteId, Offer offer, LocalDate today) {
         switch (offer.getMetric()) {
             case BATCH_SIZE -> {
-                Integer maxPaid = batchRepository.findMaxPaidBatchSize(instituteId).orElse(0);
-                CertificateBatch qualifying = batchRepository
-                        .findFirstByInstituteIdAndPaymentStatusAndCertificateCountGreaterThanEqualOrderByCertificateCountDesc(
-                                instituteId, PaymentStatus.PAID, offer.getThreshold())
+                // Single-batch metric: ONE paid batch of >=threshold certs,
+                // created on/after the offer start date. When the offer
+                // carries a discounted rate, the batch must also be priced
+                // at that rate (the pricing hook applies it automatically).
+                // Counts are never accumulated across batches/applications.
+                java.time.LocalDateTime windowStart = offer.getStartsOn() != null
+                        ? offer.getStartsOn().atStartOfDay()
+                        : java.time.LocalDateTime.of(1970, 1, 1, 0, 0);
+                boolean rateOffer = offer.getDiscountUnitPrice() != null;
+                Integer maxPaid = (rateOffer
+                        ? batchRepository.findMaxPaidBatchSizeAtRate(
+                                instituteId, windowStart, offer.getDiscountUnitPrice())
+                        : batchRepository.findMaxPaidBatchSizeSince(instituteId, windowStart))
+                        .orElse(0);
+                CertificateBatch qualifying = (rateOffer
+                        ? batchRepository.findFirstByInstituteIdAndPaymentStatusAndCreatedAtGreaterThanEqualAndCertificateCountGreaterThanEqualAndUnitAmountOrderByCertificateCountDesc(
+                                instituteId, PaymentStatus.PAID, windowStart,
+                                offer.getThreshold(), offer.getDiscountUnitPrice())
+                        : batchRepository.findFirstByInstituteIdAndPaymentStatusAndCreatedAtGreaterThanEqualAndCertificateCountGreaterThanEqualOrderByCertificateCountDesc(
+                                instituteId, PaymentStatus.PAID, windowStart, offer.getThreshold()))
                         .orElse(null);
                 return new Eligibility(maxPaid, qualifying != null,
                         qualifying != null ? String.valueOf(qualifying.getId()) : "pending-batch",
@@ -455,10 +471,11 @@ public class OfferServiceImpl implements OfferService {
     }
     private String eligibilityRuleText(Offer o) {
         return switch (o.getMetric()) {
-            case BATCH_SIZE -> "Apply for " + o.getThreshold() + " or more certificates in a single"
-                    + " batch (offer rate ₹" + (o.getDiscountUnitPrice() != null
-                        ? o.getDiscountUnitPrice().toBigInteger() : "—")
-                    + "/certificate) and pay for the batch to unlock the reward.";
+            case BATCH_SIZE -> "Place a single order of " + o.getThreshold() + " certificates "
+                    + "at the offer rate of ₹" + (o.getDiscountUnitPrice() != null
+                        ? o.getDiscountUnitPrice().toBigInteger() : 250)
+                    + " per certificate and pay for the batch in full. Certificates are not "
+                    + "combined across multiple applications or batches.";
             case MONTHLY_CERTIFICATES -> "Issue " + o.getThreshold()
                     + " eligible (paid) certificates within one calendar month.";
             case ANNUAL_CERTIFICATES -> "Issue " + o.getThreshold()
