@@ -18,6 +18,20 @@ public interface CertificateBatchRepository extends JpaRepository<CertificateBat
 
     /** Institute-scoped lookups — data fence enforced */
     Optional<CertificateBatch> findByIdAndInstituteId(Long id, Long instituteId);
+    // ── Offers & Rewards (batch-volume metric) ─────────────────
+    /**
+     * Largest PAID batch size for an institute — the progress value for
+     * BATCH_SIZE reward offers. Null when the institute has no paid batches.
+     */
+    @Query("SELECT MAX(b.certificateCount) FROM CertificateBatch b " +
+           "WHERE b.institute.id = :instituteId AND b.paymentStatus = 'PAID'")
+    Optional<Integer> findMaxPaidBatchSize(@Param("instituteId") Long instituteId);
+    /**
+     * The qualifying PAID batch (certificateCount >= threshold) with the
+     * largest size — the batch a reward claim attaches to. Null = not eligible.
+     */
+    Optional<CertificateBatch> findFirstByInstituteIdAndPaymentStatusAndCertificateCountGreaterThanEqualOrderByCertificateCountDesc(
+            Long instituteId, com.aicit.entity.PaymentStatus paymentStatus, int threshold);
 
     // ── Dashboard status breakdowns (single GROUP BY instead of N count queries) ──
     /** Batches per payment status, platform-wide. Returns [paymentStatus, count] rows. */

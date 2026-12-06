@@ -16,6 +16,7 @@ import com.aicit.repository.*;
 import com.aicit.service.AuditLogService;
 import com.aicit.service.BatchCertificateService;
 import com.aicit.service.EmailService;
+import com.aicit.service.OfferService;
 import com.aicit.service.PdfGeneratorService;
 import com.aicit.util.CertificateNumberGenerator;
 import lombok.RequiredArgsConstructor;
@@ -64,6 +65,7 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     private final CertificateNumberGenerator certNumGenerator;
     private final EmailService               emailService;
     private final AuditLogService            auditLogService;
+    private final OfferService                offerService;
     private final SequenceRepository         sequenceRepository;
 
     // ══════════════════════════════════════════════════════════
@@ -336,16 +338,20 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
     /** Shared batch+certificates creation for both bulk entry paths. */
     private BatchResponse createBatchFromResolved(Institute institute, Long instituteUserId,
                                                   List<ResolvedRow> resolved) {
+        // Offers & Rewards hook: when a scheduled batch-volume offer applies
+        // to this batch size, its price is server-authoritative and overrides
+        // any client-supplied per-cert amounts. Null → standard ₹250 flow.
+        BigDecimal offerPrice = offerService.activeBatchPrice(resolved.size());
         // Total = sum of per-cert amounts (may differ per row)
         BigDecimal total = resolved.stream()
-                .map(r -> r.amount() != null ? r.amount() : UNIT_AMOUNT)
+                .map(r -> effectiveAmount(r, offerPrice))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         // Derive unit amount: use common rate when all rows share the same amount,
         // otherwise derive from total/count so the stored unitAmount is consistent.
         BigDecimal firstAmt = resolved.isEmpty() ? UNIT_AMOUNT
-                : (resolved.get(0).amount() != null ? resolved.get(0).amount() : UNIT_AMOUNT);
+                : effectiveAmount(resolved.get(0), offerPrice);
         boolean allSameRate = resolved.stream()
-                .allMatch(r -> (r.amount() != null ? r.amount() : UNIT_AMOUNT).compareTo(firstAmt) == 0);
+                .allMatch(r -> effectiveAmount(r, offerPrice).compareTo(firstAmt) == 0);
         BigDecimal unitAmt = allSameRate ? firstAmt
                 : total.divide(BigDecimal.valueOf(resolved.size()), 2, java.math.RoundingMode.HALF_UP);
         CertificateBatch batch = newBatchWithTotal(institute, CertificateBatch.Type.BULK, resolved.size(), unitAmt, total);
@@ -354,7 +360,7 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         final CertificateBatch savedBatch = batch;
         List<Certificate> certs = resolved.stream()
                 .map(r -> {
-                    BigDecimal amt = (r.amount() != null) ? r.amount() : UNIT_AMOUNT;
+                    BigDecimal amt = effectiveAmount(r, offerPrice);
                     return Certificate.builder()
                         .institute(institute)
                         .student(r.student())
@@ -750,6 +756,12 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
                 .build();
     }
 
+    /** Effective per-cert price: a scheduled batch offer wins; else the row's own amount. */
+    private BigDecimal effectiveAmount(ResolvedRow r, BigDecimal offerPrice) {
+        if (offerPrice != null) return offerPrice;
+        return (r.amount() != null && r.amount().compareTo(BigDecimal.ZERO) > 0)
+                ? r.amount() : UNIT_AMOUNT;
+    }
     /** Single-statement payment-status propagation to all certs in a batch (no N+1). */
     private void applyPaymentStatusToCerts(CertificateBatch batch, PaymentStatus status) {
         certificateRepository.updatePaymentStatusByBatchId(batch.getId(), status);

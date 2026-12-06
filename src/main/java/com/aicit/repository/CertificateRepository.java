@@ -26,6 +26,18 @@ public interface CertificateRepository extends JpaRepository<Certificate, Long> 
     long countByInstituteId(Long instituteId);
     long countByInstituteIdAndStatus(Long instituteId, Certificate.Status status);
     long countByStatus(Certificate.Status status);
+    // ── Offers & Rewards eligibility (server-side, data-fenced) ──
+    /**
+     * Eligible certificates for an institute inside a time window:
+     * paid and approved/issued. One COUNT scan on the (institute_id,
+     * created_at) index — used for monthly/annual reward metrics.
+     */
+    long countByInstituteIdAndPaymentStatusAndStatusInAndCreatedAtBetween(
+            Long instituteId,
+            com.aicit.entity.PaymentStatus paymentStatus,
+            java.util.List<Certificate.Status> statuses,
+            java.time.LocalDateTime start,
+            java.time.LocalDateTime end);
 
     // ── Dashboard status breakdowns (single GROUP BY instead of N count queries) ──
     /** Certificates per status, platform-wide. Returns [status, count] rows. */
