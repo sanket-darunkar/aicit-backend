@@ -217,11 +217,17 @@ public class OfferServiceImpl implements OfferService {
         List<InstituteOfferView> views = new ArrayList<>(visible.size());
         for (Offer offer : visible) {
             Eligibility elig = evaluate(instituteId, offer, today);
+            // An ACTIVE offer scheduled for a future date is visible as
+            // "Coming Soon" but never eligible/claimable until its start date.
+            // Visibility + claimability are computed live from the dates, so
+            // the offer switches to claimable automatically on its start date.
+            boolean upcoming = offer.getStartsOn() != null && offer.getStartsOn().isAfter(today);
             OfferClaim liveClaim = liveClaim(claimsByOffer.get(offer.getId()), elig, offer);
             views.add(InstituteOfferView.builder()
                     .offer(toResponse(offer, null))
                     .progress(elig.progress())
-                    .eligible(elig.eligible())
+                    .eligible(elig.eligible() && !upcoming)
+                    .upcoming(upcoming)
                     .periodKey(elig.periodKey())
                     .qualifyingBatchCode(elig.batchCode())
                     .eligibilityRule(eligibilityRuleText(offer))
@@ -241,7 +247,9 @@ public class OfferServiceImpl implements OfferService {
         if (offer.getStatus() != Offer.Status.ACTIVE
                 || (offer.getStartsOn() != null && offer.getStartsOn().isAfter(today))
                 || (offer.getEndsOn() != null && offer.getEndsOn().isBefore(today))) {
-            throw new DataConflictException("This offer is not currently active.");
+            throw new DataConflictException(offer.getStartsOn() != null && offer.getStartsOn().isAfter(today)
+                    ? "This offer launches on " + offer.getStartsOn() + " — claims open on the launch date."
+                    : "This offer is not currently active.");
         }
         Eligibility elig = evaluate(instituteId, offer, today);
         if (!elig.claimable()) {

@@ -17,15 +17,17 @@ public interface OfferRepository extends JpaRepository<Offer, Long> {
     @Query("SELECT o FROM Offer o ORDER BY o.createdAt DESC")
     Page<Offer> findAllOffers(Pageable pageable);
     /**
-     * Offers visible to institutes: ACTIVE and inside their schedule window.
-     * Single query, banner blob is lazy and untouched.
+     * Offers visible to institutes: ACTIVE, not yet ended. Future-dated
+     * offers are INCLUDED so the portal can show "Coming Soon" cards with a
+     * launch date/countdown; claimability is gated separately by the claim
+     * flow. Running offers sort before upcoming ones.
      */
     @Query("""
         SELECT o FROM Offer o
         WHERE o.status = 'ACTIVE'
-          AND (o.startsOn IS NULL OR o.startsOn <= :today)
-          AND (o.endsOn   IS NULL OR o.endsOn   >= :today)
-        ORDER BY o.createdAt DESC
+          AND (o.endsOn IS NULL OR o.endsOn >= :today)
+        ORDER BY CASE WHEN o.startsOn IS NULL OR o.startsOn <= :today THEN 0 ELSE 1 END,
+                 o.createdAt DESC
         """)
     List<Offer> findVisible(@Param("today") LocalDate today);
     /**

@@ -269,32 +269,67 @@ class OfferRewardFlowTest {
                 .andExpect(jsonPath("$.data.batch.totalAmount").value(500));
     }
     // ── Claim before eligible / validation ───────────────────
-    @Test @DisplayName("Claim before eligibility → 409; scheduled-future offer not visible")
-    void claim_before_eligible_and_scheduling() throws Exception {
+    @Test @DisplayName("Future offer: visible as upcoming (not eligible), claim 409; paused/archived hidden")
+    void upcoming_visible_claim_blocked_and_hidden_states() throws Exception {
+        // Paused and archived ACTIVE-window offers stay hidden
+        long pausedId = createOffer(Map.of(
+                "code", "PAUSED_TEST",
+                "title", "Paused",
+                "metric", "MONTHLY_CERTIFICATES",
+                "threshold", 5,
+                "rewardType", "MEMENTO",
+                "status", "PAUSED",
+                "startsOn", LocalDate.now(IST).toString()));
+        long archivedId = createOffer(Map.of(
+                "code", "ARCHIVED_TEST",
+                "title", "Archived",
+                "metric", "MONTHLY_CERTIFICATES",
+                "threshold", 5,
+                "rewardType", "MEMENTO",
+                "status", "ARCHIVED",
+                "startsOn", LocalDate.now(IST).toString()));
+        // Not yet launched (starts tomorrow) → visible as upcoming
         long offerId = createOffer(Map.of(
                 "code", "SCHED_TEST",
-                "title", "Monthly",
+                "title", "Coming Soon",
                 "metric", "MONTHLY_CERTIFICATES",
                 "threshold", 5,
                 "rewardType", "MEMENTO",
                 "status", "ACTIVE",
                 "startsOn", LocalDate.now(IST).plusDays(1).toString()));
-        // Not yet visible (starts tomorrow)
-        mvc.perform(get("/api/institute/offers")
-                        .header("Authorization", "Bearer " + instituteToken))
-                .andExpect(jsonPath("$.data.length()").value(0));
-        long visible = createOffer(Map.of(
-                "code", "SCHED_TEST_2",
-                "title", "Monthly",
+        com.fasterxml.jackson.databind.JsonNode upcoming = viewFor(offerId);
+        assertThat(upcoming).isNotNull();
+        assertThat(upcoming.at("/upcoming").asBoolean()).isTrue();
+        assertThat(upcoming.at("/eligible").asBoolean()).isFalse();
+        assertThat(upcoming.at("/offer/startsOn").asText())
+                .isEqualTo(LocalDate.now(IST).plusDays(1).toString());
+        // Claim before launch → 409 with launch date in message
+        mvc.perform(post("/api/institute/offers/" + offerId + "/claim")
+                        .header("Authorization", "Bearer " + instituteToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("DATA_CONFLICT"));
+        // Started offer, but eligibility not met → 409 too
+        long startedId = createOffer(Map.of(
+                "code", "STARTED_TEST",
+                "title", "Running",
                 "metric", "MONTHLY_CERTIFICATES",
                 "threshold", 5,
                 "rewardType", "MEMENTO",
                 "status", "ACTIVE",
                 "startsOn", LocalDate.now(IST).toString()));
-        mvc.perform(post("/api/institute/offers/" + visible + "/claim")
+        com.fasterxml.jackson.databind.JsonNode started = viewFor(startedId);
+        assertThat(started.at("/upcoming").asBoolean()).isFalse();
+        assertThat(started.at("/eligible").asBoolean()).isFalse();
+        mvc.perform(post("/api/institute/offers/" + startedId + "/claim")
                         .header("Authorization", "Bearer " + instituteToken)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isConflict());
+        // Paused / archived are NOT in the visible list
+        com.fasterxml.jackson.databind.JsonNode all = instituteOffers();
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (com.fasterxml.jackson.databind.JsonNode v : all) ids.add(v.at("/offer/id").asLong());
+        assertThat(ids).doesNotContain(pausedId, archivedId);
     }
     // ── Banner ──────────────────────────────────────────────
     @Test @DisplayName("Banner upload (admin) and public serving")

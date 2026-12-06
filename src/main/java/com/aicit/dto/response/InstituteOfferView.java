@@ -12,8 +12,10 @@ public class InstituteOfferView {
     private OfferResponse offer;
     /** Current server-computed metric value (null for informational offers). */
     private Integer progress;
-    /** True when the institute currently satisfies the rule. */
+    /** True when the institute currently sees the offer as claim-ready. */
     private boolean eligible;
+    /** True when the offer is ACTIVE but scheduled for a future date. */
+    private boolean upcoming;
     /** Window identifier this view refers to (batch id / YYYY-MM / YYYY). */
     private String periodKey;
     /** The qualifying batch, when the metric is batch-based. */
