@@ -568,37 +568,53 @@ public class CareerServiceImpl implements CareerService {
     @Transactional(readOnly = true)
     public CareerDashboardResponse getAdminDashboard() {
         LocalDate today = LocalDate.now(IST);
-        long totalJobs     = jobRepository.count();
-        long publishedJobs = jobRepository.countByStatus(Job.Status.PUBLISHED);
-        long draftJobs     = jobRepository.countByStatus(Job.Status.DRAFT);
-        long closedJobs    = jobRepository.countByStatus(Job.Status.CLOSED);
-        long activeJobs    = jobRepository.countActivePublished(today);
 
-        long totalApps     = applicationRepository.count();
-        long applied       = applicationRepository.countByStatus(JobApplication.Status.APPLIED);
-        long underReview   = applicationRepository.countByStatus(JobApplication.Status.UNDER_REVIEW);
-        long shortlisted   = applicationRepository.countByStatus(JobApplication.Status.SHORTLISTED);
-        long interview     = applicationRepository.countByStatus(JobApplication.Status.INTERVIEW_SCHEDULED);
-        long selected      = applicationRepository.countByStatus(JobApplication.Status.SELECTED);
-        long notSelected   = applicationRepository.countByStatus(JobApplication.Status.NOT_SELECTED);
+        // ── Job counts: one GROUP BY instead of 5 individual COUNTs ──
+        long totalJobs = 0, publishedJobs = 0, draftJobs = 0,
+             closedJobs = 0, archivedJobs = 0;
+        for (Object[] row : jobRepository.countGroupByStatus()) {
+            String s   = row[0].toString();
+            long   cnt = ((Number) row[1]).longValue();
+            totalJobs += cnt;
+            switch (s) {
+                case "PUBLISHED" -> publishedJobs = cnt;
+                case "DRAFT"     -> draftJobs     = cnt;
+                case "CLOSED"    -> closedJobs    = cnt;
+                case "ARCHIVED"  -> archivedJobs  = cnt;
+            }
+        }
+        long activeJobs = jobRepository.countActivePublished(today);
 
-        // Category breakdown
-        List<Map<String, Object>> byCategory = new ArrayList<>();
-        for (JobCategory cat : categoryRepository.findAll()) {
-            long cnt = jobRepository.adminSearch(null, null, cat.getId(),
-                    PageRequest.of(0, 1)).getTotalElements();
-            if (cnt > 0) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("categoryId",   cat.getId());
-                m.put("categoryName", cat.getName());
-                m.put("jobCount",     cnt);
-                byCategory.add(m);
+        // ── Application counts: one GROUP BY instead of 6 individual COUNTs ──
+        long totalApps = 0, applied = 0, underReview = 0, shortlisted = 0,
+             interview = 0, selected = 0, notSelected = 0;
+        for (Object[] row : applicationRepository.countGroupByStatus()) {
+            String s   = row[0].toString();
+            long   cnt = ((Number) row[1]).longValue();
+            totalApps += cnt;
+            switch (s) {
+                case "APPLIED"              -> applied     = cnt;
+                case "UNDER_REVIEW"         -> underReview = cnt;
+                case "SHORTLISTED"          -> shortlisted = cnt;
+                case "INTERVIEW_SCHEDULED"  -> interview   = cnt;
+                case "SELECTED"             -> selected    = cnt;
+                case "NOT_SELECTED"         -> notSelected = cnt;
             }
         }
 
-        // Top 5 jobs by application count
-        List<JobResponse> topJobs = jobRepository.findAll(
-                PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "applicationCount")))
+        // ── Category breakdown: one GROUP BY instead of N×adminSearch calls ──
+        List<Map<String, Object>> byCategory = new ArrayList<>();
+        for (Object[] row : jobRepository.countByCategoryGrouped()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("categoryId",   row[0]);
+            m.put("categoryName", row[1]);
+            m.put("jobCount",     ((Number) row[2]).longValue());
+            byCategory.add(m);
+        }
+
+        // ── Top 5 jobs by application count ──────────────────────────────────
+        List<JobResponse> topJobs = jobRepository
+                .findAll(PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "applicationCount")))
                 .getContent().stream().map(JobResponse::from).toList();
 
         return CareerDashboardResponse.builder()

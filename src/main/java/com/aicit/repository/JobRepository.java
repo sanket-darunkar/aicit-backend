@@ -161,6 +161,20 @@ public interface JobRepository extends JpaRepository<Job, Long> {
         """)
     long countActivePublished(@Param("today") LocalDate today);
 
+    /** Jobs per status — single GROUP BY instead of N count() calls. Returns [status, count]. */
+    @Query("SELECT j.status, COUNT(j) FROM Job j GROUP BY j.status")
+    List<Object[]> countGroupByStatus();
+
+    /** Jobs per category — single GROUP BY. Returns [categoryId, categoryName, count]. */
+    @Query(value = """
+        SELECT j.category_id, c.name, COUNT(j.id)
+        FROM jobs j
+        JOIN job_categories c ON j.category_id = c.id
+        GROUP BY j.category_id, c.name
+        ORDER BY COUNT(j.id) DESC
+        """, nativeQuery = true)
+    List<Object[]> countByCategoryGrouped();
+
     // ── Atomic counters ───────────────────────────────────────
 
     @Modifying

@@ -83,6 +83,10 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
     // ── Admin dashboard stats ─────────────────────────────────
     long countByStatus(JobApplication.Status status);
 
+    /** Applications per status — single GROUP BY. Returns [status, count]. */
+    @Query("SELECT a.status, COUNT(a) FROM JobApplication a GROUP BY a.status")
+    List<Object[]> countGroupByStatus();
+
     @Query("SELECT COUNT(a) FROM JobApplication a WHERE a.job.id = :jobId")
     long countByJobId(@Param("jobId") Long jobId);
 
