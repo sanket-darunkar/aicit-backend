@@ -823,6 +823,142 @@ public class EmailService {
         }
     }
 
+    // ── Career Connect email templates ────────────────────────
+
+    /**
+     * Sent immediately after a student submits a job application.
+     * Includes reference number and next-steps guidance.
+     */
+    @Async
+    public void sendJobApplicationConfirmation(String toEmail, String applicantName,
+                                                String jobTitle, String companyName,
+                                                String referenceNumber) {
+        String subject = "AICIT Career Connect – Application Received | " + referenceNumber;
+
+        String body = String.format("""
+                Dear %s,
+
+                Your job application has been received successfully.
+
+                Application Reference : %s
+                Position              : %s
+                Company / Organisation: %s
+
+                We will review your application and keep you updated on your status.
+                If shortlisted, you will be contacted through the email and phone number you provided.
+
+                You can track your application status at any time using your reference number on the AICIT Career Portal.
+
+                Best regards,
+                AICIT Career Connect Team
+                All India Council for Information Technology
+                info@aicit.org.in | +91 8888723485
+                """,
+                applicantName, referenceNumber, jobTitle, companyName);
+
+        String careerUrl = frontendUrl + "/careers";
+        String inner =
+              "<p>Dear <strong>" + esc(applicantName) + "</strong>,</p>"
+            + "<p>Your job application has been received successfully. "
+            + "We will review it and keep you updated at every stage.</p>"
+            + infoPanel(new String[][]{
+                  {"Reference Number",    "<strong>" + esc(referenceNumber) + "</strong>"},
+                  {"Position Applied For", esc(jobTitle)},
+                  {"Company / Organisation", esc(companyName)},
+                  {"Application Status",   "<span style=\"color:#15803d;font-weight:bold;\">&#10003; Received</span>"},
+              })
+            + "<p style=\"margin:10px 0 4px;color:" + NAVY + ";font-weight:bold;\">What happens next?</p>"
+            + "<ol style=\"margin:0 0 0 18px;padding:0;color:" + INK + ";font-size:14px;\">"
+            + "<li>Our team will review your application</li>"
+            + "<li>If shortlisted, you will receive a notification at this email address</li>"
+            + "<li>You can check your application status anytime using your reference number</li>"
+            + "</ol>"
+            + "<p style=\"margin:14px 0 4px;color:" + MUTED + ";font-size:12px;\">"
+            + "Please save your reference number: <strong>" + esc(referenceNumber) + "</strong></p>"
+            + primaryButton("View Career Opportunities", careerUrl);
+
+        send(toEmail, subject, body, htmlShell("Application Received", inner));
+    }
+
+    /**
+     * Sent when admin updates the application status (shortlisted, interview scheduled, selected, not selected).
+     */
+    @Async
+    public void sendJobApplicationStatusUpdate(String toEmail, String applicantName,
+                                                String jobTitle, String companyName,
+                                                String referenceNumber,
+                                                com.aicit.entity.JobApplication.Status status,
+                                                String note) {
+        String statusLabel = switch (status) {
+            case UNDER_REVIEW        -> "Under Review";
+            case SHORTLISTED         -> "Shortlisted";
+            case INTERVIEW_SCHEDULED -> "Interview Scheduled";
+            case SELECTED            -> "Selected";
+            case NOT_SELECTED        -> "Not Selected";
+            default                  -> "Updated";
+        };
+
+        String subject = "AICIT Career Connect – Application " + statusLabel + " | " + referenceNumber;
+
+        String statusMsg = switch (status) {
+            case UNDER_REVIEW        -> "Your application is now under review by the hiring team.";
+            case SHORTLISTED         -> "Congratulations! You have been shortlisted for this position. The hiring team will contact you shortly.";
+            case INTERVIEW_SCHEDULED -> "Great news! An interview has been scheduled for your application. Please check the note below for details.";
+            case SELECTED            -> "Congratulations! You have been selected for this position. The hiring team will be in touch with you shortly.";
+            case NOT_SELECTED        -> "Thank you for your interest. After careful review, we regret to inform you that your application was not selected at this time. We encourage you to apply for future opportunities.";
+            default                  -> "Your application status has been updated.";
+        };
+
+        String body = String.format("""
+                Dear %s,
+
+                Your application status has been updated.
+
+                Reference Number : %s
+                Position         : %s
+                Company          : %s
+                New Status       : %s
+
+                %s
+                %s
+
+                Best regards,
+                AICIT Career Connect Team
+                All India Council for Information Technology
+                info@aicit.org.in | +91 8888723485
+                """,
+                applicantName, referenceNumber, jobTitle, companyName,
+                statusLabel, statusMsg,
+                (note != null && !note.isBlank()) ? "\nNote from Team: " + note : "");
+
+        String statusColor = switch (status) {
+            case SHORTLISTED, SELECTED             -> "#15803d";
+            case NOT_SELECTED                      -> "#b91c1c";
+            case INTERVIEW_SCHEDULED               -> "#1d4ed8";
+            default                                -> NAVY;
+        };
+
+        String careerUrl = frontendUrl + "/careers";
+        String inner =
+              "<p>Dear <strong>" + esc(applicantName) + "</strong>,</p>"
+            + "<p>Your application status has been updated.</p>"
+            + infoPanel(new String[][]{
+                  {"Reference Number",    esc(referenceNumber)},
+                  {"Position",           esc(jobTitle)},
+                  {"Company",            esc(companyName)},
+                  {"Status",             "<span style=\"color:" + statusColor + ";font-weight:bold;\">" + esc(statusLabel) + "</span>"},
+              })
+            + "<p style=\"margin:12px 0;\">" + esc(statusMsg) + "</p>"
+            + ((note != null && !note.isBlank())
+                ? "<p style=\"background:#f8f9fa;border-left:4px solid " + GOLD + ";padding:10px 14px;"
+                  + "margin:10px 0;border-radius:4px;\"><strong>Note from Team:</strong><br>"
+                  + esc(note) + "</p>"
+                : "")
+            + primaryButton("View Career Opportunities", careerUrl);
+
+        send(toEmail, subject, body, htmlShell("Application Status: " + statusLabel, inner));
+    }
+
     /** Send email through SMTP (used in dev / where SMTP ports are open). */
     private void sendViaSmtp(String to, String subject, String body) {
         sendViaSmtp(to, subject, body, null);

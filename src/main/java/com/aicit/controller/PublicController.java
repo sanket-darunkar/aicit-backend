@@ -240,6 +240,34 @@ public class PublicController {
                 "If that email is registered, a new password has been sent."));
     }
 
+    // ── Institute search for Career Connect application form ──────────────
+    // Returns a lightweight list of approved institutes for the dropdown.
+    // Safe subset only: id, name, city, state — no contact details.
+    @GetMapping("/institutes/search-for-careers")
+    @Operation(summary = "Search approved institutes for the job application institute dropdown",
+               description = "Returns id, name, city, state only — used to populate the application form dropdown.")
+    public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String, Object>>>> searchInstitutesForCareers(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0")  int page,
+            @RequestParam(defaultValue = "30") int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        var pg = instituteRepository.findByFilters(
+                com.aicit.entity.Institute.Status.APPROVED.name(),
+                (search != null && !search.isBlank()) ? search.trim() : null,
+                org.springframework.data.domain.PageRequest.of(Math.max(page, 0), safeSize));
+        java.util.List<java.util.Map<String, Object>> result = pg.getContent().stream()
+                .map(i -> {
+                    java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+                    m.put("id",    i.getId());
+                    m.put("name",  i.getName());
+                    m.put("city",  i.getCity());
+                    m.put("state", i.getState());
+                    m.put("code",  i.getInstituteCode());
+                    return m;
+                }).toList();
+        return ResponseEntity.ok(ApiResponse.success("Institutes retrieved", result));
+    }
+
     // ── Helpers ───────────────────────────────────────────────
     private String getClientIp(HttpServletRequest request) {
         String xff = request.getHeader("X-Forwarded-For");
