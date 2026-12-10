@@ -29,26 +29,26 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
     @Query(value = """
         SELECT a.* FROM job_applications a
         JOIN jobs j ON a.job_id = j.id
-        WHERE (:jobId     IS NULL OR a.job_id = :jobId)
-          AND (:status    IS NULL OR a.status = :status)
-          AND (:instId    IS NULL OR a.institute_id = :instId)
-          AND (:search    IS NULL
-               OR LOWER(a.full_name) LIKE LOWER('%' || :search || '%')
-               OR LOWER(a.email)     LIKE LOWER('%' || :search || '%')
-               OR LOWER(a.mobile)    LIKE LOWER('%' || :search || '%')
-               OR LOWER(a.reference_number) LIKE LOWER('%' || :search || '%'))
+        WHERE (:jobId::bigint  IS NULL OR a.job_id = :jobId::bigint)
+          AND (:status::text   IS NULL OR a.status = :status::text)
+          AND (:instId::bigint IS NULL OR a.institute_id = :instId::bigint)
+          AND (:search::text   IS NULL
+               OR LOWER(a.full_name) LIKE LOWER('%' || :search::text || '%')
+               OR LOWER(a.email)     LIKE LOWER('%' || :search::text || '%')
+               OR LOWER(a.mobile)    LIKE LOWER('%' || :search::text || '%')
+               OR LOWER(a.reference_number) LIKE LOWER('%' || :search::text || '%'))
         ORDER BY a.applied_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM job_applications a
-        WHERE (:jobId  IS NULL OR a.job_id = :jobId)
-          AND (:status IS NULL OR a.status = :status)
-          AND (:instId IS NULL OR a.institute_id = :instId)
-          AND (:search IS NULL
-               OR LOWER(a.full_name) LIKE LOWER('%' || :search || '%')
-               OR LOWER(a.email)     LIKE LOWER('%' || :search || '%')
-               OR LOWER(a.mobile)    LIKE LOWER('%' || :search || '%')
-               OR LOWER(a.reference_number) LIKE LOWER('%' || :search || '%'))
+        WHERE (:jobId::bigint  IS NULL OR a.job_id = :jobId::bigint)
+          AND (:status::text   IS NULL OR a.status = :status::text)
+          AND (:instId::bigint IS NULL OR a.institute_id = :instId::bigint)
+          AND (:search::text   IS NULL
+               OR LOWER(a.full_name) LIKE LOWER('%' || :search::text || '%')
+               OR LOWER(a.email)     LIKE LOWER('%' || :search::text || '%')
+               OR LOWER(a.mobile)    LIKE LOWER('%' || :search::text || '%')
+               OR LOWER(a.reference_number) LIKE LOWER('%' || :search::text || '%'))
         """,
         nativeQuery = true)
     Page<JobApplication> adminSearch(
@@ -90,7 +90,7 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
             SUM(CASE WHEN a.status = 'INTERVIEW_SCHEDULED' THEN 1 ELSE 0 END) AS interview_scheduled
         FROM job_applications a
         LEFT JOIN institutes i ON a.institute_id = i.id
-        WHERE (:jobId IS NULL OR a.job_id = :jobId)
+        WHERE (:jobId::bigint IS NULL OR a.job_id = :jobId::bigint)
         GROUP BY i.name, a.institute_id, a.institute_name_text
         ORDER BY total DESC
         """,

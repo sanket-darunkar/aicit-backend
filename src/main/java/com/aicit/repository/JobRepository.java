@@ -26,35 +26,35 @@ public interface JobRepository extends JpaRepository<Job, Long> {
         SELECT j.* FROM jobs j
         LEFT JOIN job_categories c ON j.category_id = c.id
         WHERE j.status = 'PUBLISHED'
-          AND (:today IS NULL OR j.application_deadline IS NULL OR j.application_deadline >= :today)
-          AND (:search  IS NULL OR LOWER(j.title) LIKE LOWER('%' || :search || '%')
-                                OR LOWER(j.company_name) LIKE LOWER('%' || :search || '%')
-                                OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || :search || '%'))
-          AND (:jobType IS NULL OR j.job_type = :jobType)
-          AND (:categoryId IS NULL OR j.category_id = :categoryId)
-          AND (:state IS NULL OR LOWER(j.location_state) LIKE LOWER('%' || :state || '%'))
-          AND (:city  IS NULL OR LOWER(j.location_city)  LIKE LOWER('%' || :city  || '%'))
-          AND (:wfh   IS NULL OR j.is_work_from_home = :wfh)
-          AND (:expLevel IS NULL OR j.experience_level = :expLevel)
-          AND (:qualification IS NULL OR LOWER(COALESCE(j.qualification,'')) LIKE LOWER('%' || :qualification || '%'))
-          AND (:skills IS NULL OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || :skills || '%'))
+          AND (:today::date IS NULL OR j.application_deadline IS NULL OR j.application_deadline >= :today::date)
+          AND (:search::text  IS NULL OR LOWER(j.title) LIKE LOWER('%' || :search::text || '%')
+                                     OR LOWER(j.company_name) LIKE LOWER('%' || :search::text || '%')
+                                     OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || :search::text || '%'))
+          AND (:jobType::text IS NULL OR j.job_type = :jobType::text)
+          AND (:categoryId::bigint IS NULL OR j.category_id = :categoryId::bigint)
+          AND (:state::text IS NULL OR LOWER(j.location_state) LIKE LOWER('%' || :state::text || '%'))
+          AND (:city::text  IS NULL OR LOWER(j.location_city)  LIKE LOWER('%' || :city::text  || '%'))
+          AND (:wfh::boolean   IS NULL OR j.is_work_from_home = :wfh::boolean)
+          AND (:expLevel::text IS NULL OR j.experience_level = :expLevel::text)
+          AND (:qualification::text IS NULL OR LOWER(COALESCE(j.qualification,'')) LIKE LOWER('%' || :qualification::text || '%'))
+          AND (:skills::text IS NULL OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || :skills::text || '%'))
         ORDER BY j.is_featured DESC, j.published_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM jobs j
         WHERE j.status = 'PUBLISHED'
-          AND (:today IS NULL OR j.application_deadline IS NULL OR j.application_deadline >= :today)
-          AND (:search  IS NULL OR LOWER(j.title) LIKE LOWER('%' || :search || '%')
-                                OR LOWER(j.company_name) LIKE LOWER('%' || :search || '%')
-                                OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || :search || '%'))
-          AND (:jobType IS NULL OR j.job_type = :jobType)
-          AND (:categoryId IS NULL OR j.category_id = :categoryId)
-          AND (:state IS NULL OR LOWER(j.location_state) LIKE LOWER('%' || :state || '%'))
-          AND (:city  IS NULL OR LOWER(j.location_city)  LIKE LOWER('%' || :city  || '%'))
-          AND (:wfh   IS NULL OR j.is_work_from_home = :wfh)
-          AND (:expLevel IS NULL OR j.experience_level = :expLevel)
-          AND (:qualification IS NULL OR LOWER(COALESCE(j.qualification,'')) LIKE LOWER('%' || :qualification || '%'))
-          AND (:skills IS NULL OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || :skills || '%'))
+          AND (:today::date IS NULL OR j.application_deadline IS NULL OR j.application_deadline >= :today::date)
+          AND (:search::text  IS NULL OR LOWER(j.title) LIKE LOWER('%' || :search::text || '%')
+                                     OR LOWER(j.company_name) LIKE LOWER('%' || :search::text || '%')
+                                     OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || :search::text || '%'))
+          AND (:jobType::text IS NULL OR j.job_type = :jobType::text)
+          AND (:categoryId::bigint IS NULL OR j.category_id = :categoryId::bigint)
+          AND (:state::text IS NULL OR LOWER(j.location_state) LIKE LOWER('%' || :state::text || '%'))
+          AND (:city::text  IS NULL OR LOWER(j.location_city)  LIKE LOWER('%' || :city::text  || '%'))
+          AND (:wfh::boolean   IS NULL OR j.is_work_from_home = :wfh::boolean)
+          AND (:expLevel::text IS NULL OR j.experience_level = :expLevel::text)
+          AND (:qualification::text IS NULL OR LOWER(COALESCE(j.qualification,'')) LIKE LOWER('%' || :qualification::text || '%'))
+          AND (:skills::text IS NULL OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || :skills::text || '%'))
         """,
         nativeQuery = true)
     Page<Job> publicSearch(
@@ -87,20 +87,20 @@ public interface JobRepository extends JpaRepository<Job, Long> {
     @Query(value = """
         SELECT j.* FROM jobs j
         LEFT JOIN job_categories c ON j.category_id = c.id
-        WHERE (:status IS NULL OR j.status = :status)
-          AND (:search IS NULL
-               OR LOWER(j.title) LIKE LOWER('%' || :search || '%')
-               OR LOWER(j.company_name) LIKE LOWER('%' || :search || '%'))
-          AND (:categoryId IS NULL OR j.category_id = :categoryId)
+        WHERE (:status::text IS NULL OR j.status = :status::text)
+          AND (:search::text IS NULL
+               OR LOWER(j.title) LIKE LOWER('%' || :search::text || '%')
+               OR LOWER(j.company_name) LIKE LOWER('%' || :search::text || '%'))
+          AND (:categoryId::bigint IS NULL OR j.category_id = :categoryId::bigint)
         ORDER BY j.created_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM jobs j
-        WHERE (:status IS NULL OR j.status = :status)
-          AND (:search IS NULL
-               OR LOWER(j.title) LIKE LOWER('%' || :search || '%')
-               OR LOWER(j.company_name) LIKE LOWER('%' || :search || '%'))
-          AND (:categoryId IS NULL OR j.category_id = :categoryId)
+        WHERE (:status::text IS NULL OR j.status = :status::text)
+          AND (:search::text IS NULL
+               OR LOWER(j.title) LIKE LOWER('%' || :search::text || '%')
+               OR LOWER(j.company_name) LIKE LOWER('%' || :search::text || '%'))
+          AND (:categoryId::bigint IS NULL OR j.category_id = :categoryId::bigint)
         """,
         nativeQuery = true)
     Page<Job> adminSearch(
