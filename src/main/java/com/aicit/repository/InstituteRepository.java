@@ -38,20 +38,20 @@ public interface InstituteRepository extends JpaRepository<Institute, Long> {
 
     @Query(value = """
         SELECT * FROM institutes i
-        WHERE (:status::text IS NULL OR i.status = :status::text)
-          AND (:search::text IS NULL
-               OR LOWER(i.name) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(i.contact_email) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(COALESCE(i.city,'')) LIKE LOWER('%' || :search::text || '%'))
+        WHERE ((:status)::text IS NULL OR i.status = (:status)::text)
+          AND ((:search)::text IS NULL
+               OR LOWER(i.name) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(i.contact_email) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(COALESCE(i.city,'')) LIKE LOWER('%' || (:search)::text || '%'))
         ORDER BY i.created_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM institutes i
-        WHERE (:status::text IS NULL OR i.status = :status::text)
-          AND (:search::text IS NULL
-               OR LOWER(i.name) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(i.contact_email) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(COALESCE(i.city,'')) LIKE LOWER('%' || :search::text || '%'))
+        WHERE ((:status)::text IS NULL OR i.status = (:status)::text)
+          AND ((:search)::text IS NULL
+               OR LOWER(i.name) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(i.contact_email) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(COALESCE(i.city,'')) LIKE LOWER('%' || (:search)::text || '%'))
         """,
         nativeQuery = true)
     Page<Institute> findByFilters(

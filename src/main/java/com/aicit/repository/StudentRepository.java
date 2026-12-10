@@ -50,23 +50,23 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
                s.student_id, s.surname, s.updated_at
         FROM students s
         WHERE s.institute_id = :instituteId
-          AND (:status::text IS NULL OR s.status = :status::text)
-          AND (:search::text IS NULL
-               OR LOWER(s.first_name) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.surname)    LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.student_id) LIKE LOWER('%' || :search::text || '%')
-               OR s.own_mobile        LIKE '%' || :search::text || '%')
+          AND ((:status)::text IS NULL OR s.status = (:status)::text)
+          AND ((:search)::text IS NULL
+               OR LOWER(s.first_name) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.surname)    LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.student_id) LIKE LOWER('%' || (:search)::text || '%')
+               OR s.own_mobile        LIKE '%' || (:search)::text || '%')
         ORDER BY s.created_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM students s
         WHERE s.institute_id = :instituteId
-          AND (:status::text IS NULL OR s.status = :status::text)
-          AND (:search::text IS NULL
-               OR LOWER(s.first_name) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.surname)    LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.student_id) LIKE LOWER('%' || :search::text || '%')
-               OR s.own_mobile        LIKE '%' || :search::text || '%')
+          AND ((:status)::text IS NULL OR s.status = (:status)::text)
+          AND ((:search)::text IS NULL
+               OR LOWER(s.first_name) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.surname)    LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.student_id) LIKE LOWER('%' || (:search)::text || '%')
+               OR s.own_mobile        LIKE '%' || (:search)::text || '%')
         """,
         nativeQuery = true)
     Page<Student> findByInstituteIdFiltered(
@@ -84,20 +84,20 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
                s.photo_mime_type, s.pin_code, s.qualification, s.state, s.status,
                s.student_id, s.surname, s.updated_at
         FROM students s
-        WHERE (:instituteId::bigint IS NULL OR s.institute_id = :instituteId::bigint)
-          AND (:search::text IS NULL
-               OR LOWER(s.first_name) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.surname)    LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.student_id) LIKE LOWER('%' || :search::text || '%'))
+        WHERE ((:instituteId)::bigint IS NULL OR s.institute_id = (:instituteId)::bigint)
+          AND ((:search)::text IS NULL
+               OR LOWER(s.first_name) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.surname)    LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.student_id) LIKE LOWER('%' || (:search)::text || '%'))
         ORDER BY s.created_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM students s
-        WHERE (:instituteId::bigint IS NULL OR s.institute_id = :instituteId::bigint)
-          AND (:search::text IS NULL
-               OR LOWER(s.first_name) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.surname)    LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.student_id) LIKE LOWER('%' || :search::text || '%'))
+        WHERE ((:instituteId)::bigint IS NULL OR s.institute_id = (:instituteId)::bigint)
+          AND ((:search)::text IS NULL
+               OR LOWER(s.first_name) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.surname)    LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.student_id) LIKE LOWER('%' || (:search)::text || '%'))
         """,
         nativeQuery = true)
     Page<Student> findAllFiltered(

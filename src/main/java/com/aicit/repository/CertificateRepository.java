@@ -151,21 +151,21 @@ public interface CertificateRepository extends JpaRepository<Certificate, Long> 
                c.created_at, c.updated_at
         FROM certificates c
         JOIN students s ON s.id = c.student_id
-        WHERE (:status::text IS NULL OR c.status = :status::text)
-          AND (:search::text IS NULL
-               OR c.certificate_number LIKE '%' || :search::text || '%'
-               OR LOWER(s.first_name) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.surname)    LIKE LOWER('%' || :search::text || '%'))
+        WHERE ((:status)::text IS NULL OR c.status = (:status)::text)
+          AND ((:search)::text IS NULL
+               OR c.certificate_number LIKE '%' || (:search)::text || '%'
+               OR LOWER(s.first_name) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.surname)    LIKE LOWER('%' || (:search)::text || '%'))
         ORDER BY c.created_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM certificates c
         JOIN students s ON s.id = c.student_id
-        WHERE (:status::text IS NULL OR c.status = :status::text)
-          AND (:search::text IS NULL
-               OR c.certificate_number LIKE '%' || :search::text || '%'
-               OR LOWER(s.first_name) LIKE LOWER('%' || :search::text || '%')
-               OR LOWER(s.surname)    LIKE LOWER('%' || :search::text || '%'))
+        WHERE ((:status)::text IS NULL OR c.status = (:status)::text)
+          AND ((:search)::text IS NULL
+               OR c.certificate_number LIKE '%' || (:search)::text || '%'
+               OR LOWER(s.first_name) LIKE LOWER('%' || (:search)::text || '%')
+               OR LOWER(s.surname)    LIKE LOWER('%' || (:search)::text || '%'))
         """,
         nativeQuery = true)
     Page<Certificate> findAllFiltered(
