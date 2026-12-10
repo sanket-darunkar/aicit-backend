@@ -20,65 +20,102 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     /**
      * Public job search — published only, with optional filters.
-     * Deadline null OR >= today are both included (no deadline = no expiry).
+     *
+     * All nullable params use CAST(:p AS type) instead of :p::type.
+     * The PostgreSQL JDBC driver intercepts "::" as a parameter prefix
+     * and produces "syntax error at or near ':'", so the PG cast shorthand
+     * cannot be used in any Spring Data native query.
      */
     @Query(value = """
         SELECT j.* FROM jobs j
         LEFT JOIN job_categories c ON j.category_id = c.id
         WHERE j.status = 'PUBLISHED'
-          AND ((:today)::date IS NULL OR j.application_deadline IS NULL OR j.application_deadline >= (:today)::date)
-          AND ((:search)::text IS NULL OR LOWER(j.title) LIKE LOWER('%' || (:search)::text || '%')
-                                       OR LOWER(j.company_name) LIKE LOWER('%' || (:search)::text || '%')
-                                       OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || (:search)::text || '%'))
-          AND ((:jobType)::text IS NULL OR j.job_type = (:jobType)::text)
-          AND ((:categoryId)::bigint IS NULL OR j.category_id = (:categoryId)::bigint)
-          AND ((:state)::text IS NULL OR LOWER(j.location_state) LIKE LOWER('%' || (:state)::text || '%'))
-          AND ((:city)::text  IS NULL OR LOWER(j.location_city)  LIKE LOWER('%' || (:city)::text  || '%'))
-          AND ((:wfh)::boolean IS NULL OR j.is_work_from_home = (:wfh)::boolean)
-          AND ((:expLevel)::text IS NULL OR j.experience_level = (:expLevel)::text)
-          AND ((:qualification)::text IS NULL OR LOWER(COALESCE(j.qualification,'')) LIKE LOWER('%' || (:qualification)::text || '%'))
-          AND ((:skills)::text IS NULL OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || (:skills)::text || '%'))
+          AND (CAST(:today AS date) IS NULL
+               OR j.application_deadline IS NULL
+               OR j.application_deadline >= CAST(:today AS date))
+          AND (CAST(:search AS text) IS NULL
+               OR LOWER(j.title)          LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(j.company_name)   LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || CAST(:search AS text) || '%'))
+          AND (CAST(:jobType AS text) IS NULL
+               OR j.job_type = CAST(:jobType AS text))
+          AND (CAST(:categoryId AS bigint) IS NULL
+               OR j.category_id = CAST(:categoryId AS bigint))
+          AND (CAST(:state AS text) IS NULL
+               OR LOWER(j.location_state) LIKE LOWER('%' || CAST(:state AS text) || '%'))
+          AND (CAST(:city AS text) IS NULL
+               OR LOWER(j.location_city)  LIKE LOWER('%' || CAST(:city AS text) || '%'))
+          AND (CAST(:wfh AS boolean) IS NULL
+               OR j.is_work_from_home = CAST(:wfh AS boolean))
+          AND (CAST(:expLevel AS text) IS NULL
+               OR j.experience_level = CAST(:expLevel AS text))
+          AND (CAST(:qualification AS text) IS NULL
+               OR LOWER(COALESCE(j.qualification,'')) LIKE LOWER('%' || CAST(:qualification AS text) || '%'))
+          AND (CAST(:skills AS text) IS NULL
+               OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || CAST(:skills AS text) || '%'))
         ORDER BY j.is_featured DESC, j.published_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM jobs j
         WHERE j.status = 'PUBLISHED'
-          AND ((:today)::date IS NULL OR j.application_deadline IS NULL OR j.application_deadline >= (:today)::date)
-          AND ((:search)::text IS NULL OR LOWER(j.title) LIKE LOWER('%' || (:search)::text || '%')
-                                       OR LOWER(j.company_name) LIKE LOWER('%' || (:search)::text || '%')
-                                       OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || (:search)::text || '%'))
-          AND ((:jobType)::text IS NULL OR j.job_type = (:jobType)::text)
-          AND ((:categoryId)::bigint IS NULL OR j.category_id = (:categoryId)::bigint)
-          AND ((:state)::text IS NULL OR LOWER(j.location_state) LIKE LOWER('%' || (:state)::text || '%'))
-          AND ((:city)::text  IS NULL OR LOWER(j.location_city)  LIKE LOWER('%' || (:city)::text  || '%'))
-          AND ((:wfh)::boolean IS NULL OR j.is_work_from_home = (:wfh)::boolean)
-          AND ((:expLevel)::text IS NULL OR j.experience_level = (:expLevel)::text)
-          AND ((:qualification)::text IS NULL OR LOWER(COALESCE(j.qualification,'')) LIKE LOWER('%' || (:qualification)::text || '%'))
-          AND ((:skills)::text IS NULL OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || (:skills)::text || '%'))
+          AND (CAST(:today AS date) IS NULL
+               OR j.application_deadline IS NULL
+               OR j.application_deadline >= CAST(:today AS date))
+          AND (CAST(:search AS text) IS NULL
+               OR LOWER(j.title)          LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(j.company_name)   LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || CAST(:search AS text) || '%'))
+          AND (CAST(:jobType AS text) IS NULL
+               OR j.job_type = CAST(:jobType AS text))
+          AND (CAST(:categoryId AS bigint) IS NULL
+               OR j.category_id = CAST(:categoryId AS bigint))
+          AND (CAST(:state AS text) IS NULL
+               OR LOWER(j.location_state) LIKE LOWER('%' || CAST(:state AS text) || '%'))
+          AND (CAST(:city AS text) IS NULL
+               OR LOWER(j.location_city)  LIKE LOWER('%' || CAST(:city AS text) || '%'))
+          AND (CAST(:wfh AS boolean) IS NULL
+               OR j.is_work_from_home = CAST(:wfh AS boolean))
+          AND (CAST(:expLevel AS text) IS NULL
+               OR j.experience_level = CAST(:expLevel AS text))
+          AND (CAST(:qualification AS text) IS NULL
+               OR LOWER(COALESCE(j.qualification,'')) LIKE LOWER('%' || CAST(:qualification AS text) || '%'))
+          AND (CAST(:skills AS text) IS NULL
+               OR LOWER(COALESCE(j.skills_required,'')) LIKE LOWER('%' || CAST(:skills AS text) || '%'))
         """,
         nativeQuery = true)
     Page<Job> publicSearch(
-            @Param("search")        String  search,
-            @Param("jobType")       String  jobType,
-            @Param("categoryId")    Long    categoryId,
-            @Param("state")         String  state,
-            @Param("city")          String  city,
-            @Param("wfh")           Boolean wfh,
-            @Param("expLevel")      String  expLevel,
+            @Param("search")        String    search,
+            @Param("jobType")       String    jobType,
+            @Param("categoryId")    Long      categoryId,
+            @Param("state")         String    state,
+            @Param("city")          String    city,
+            @Param("wfh")           Boolean   wfh,
+            @Param("expLevel")      String    expLevel,
             @Param("today")         LocalDate today,
-            @Param("qualification") String  qualification,
-            @Param("skills")        String  skills,
+            @Param("qualification") String    qualification,
+            @Param("skills")        String    skills,
             Pageable pageable);
 
-    /** Featured published jobs (for home page / hero section). */
-    @Query("SELECT j FROM Job j LEFT JOIN FETCH j.category c WHERE j.status = 'PUBLISHED' AND j.isFeatured = true AND (j.applicationDeadline IS NULL OR j.applicationDeadline >= :today) ORDER BY j.publishedAt DESC")
+    /** Featured published jobs. */
+    @Query("""
+        SELECT j FROM Job j LEFT JOIN FETCH j.category c
+        WHERE j.status = 'PUBLISHED'
+          AND j.isFeatured = true
+          AND (j.applicationDeadline IS NULL OR j.applicationDeadline >= :today)
+        ORDER BY j.publishedAt DESC
+        """)
     List<Job> findFeaturedPublished(@Param("today") LocalDate today);
 
-    /** Latest published jobs (for home page listing). */
-    @Query("SELECT j FROM Job j LEFT JOIN FETCH j.category c WHERE j.status = 'PUBLISHED' AND (j.applicationDeadline IS NULL OR j.applicationDeadline >= :today) ORDER BY j.publishedAt DESC")
+    /** Latest published jobs. */
+    @Query("""
+        SELECT j FROM Job j LEFT JOIN FETCH j.category c
+        WHERE j.status = 'PUBLISHED'
+          AND (j.applicationDeadline IS NULL OR j.applicationDeadline >= :today)
+        ORDER BY j.publishedAt DESC
+        """)
     List<Job> findLatestPublished(@Param("today") LocalDate today, Pageable pageable);
 
-    /** Fetch single job with category for public detail view. */
+    /** Single job with category — public detail view. */
     @Query("SELECT j FROM Job j LEFT JOIN FETCH j.category c WHERE j.id = :id")
     Optional<Job> findByIdFetched(@Param("id") Long id);
 
@@ -87,20 +124,24 @@ public interface JobRepository extends JpaRepository<Job, Long> {
     @Query(value = """
         SELECT j.* FROM jobs j
         LEFT JOIN job_categories c ON j.category_id = c.id
-        WHERE ((:status)::text IS NULL OR j.status = (:status)::text)
-          AND ((:search)::text IS NULL
-               OR LOWER(j.title) LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(j.company_name) LIKE LOWER('%' || (:search)::text || '%'))
-          AND ((:categoryId)::bigint IS NULL OR j.category_id = (:categoryId)::bigint)
+        WHERE (CAST(:status AS text) IS NULL
+               OR j.status = CAST(:status AS text))
+          AND (CAST(:search AS text) IS NULL
+               OR LOWER(j.title)        LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(j.company_name) LIKE LOWER('%' || CAST(:search AS text) || '%'))
+          AND (CAST(:categoryId AS bigint) IS NULL
+               OR j.category_id = CAST(:categoryId AS bigint))
         ORDER BY j.created_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM jobs j
-        WHERE ((:status)::text IS NULL OR j.status = (:status)::text)
-          AND ((:search)::text IS NULL
-               OR LOWER(j.title) LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(j.company_name) LIKE LOWER('%' || (:search)::text || '%'))
-          AND ((:categoryId)::bigint IS NULL OR j.category_id = (:categoryId)::bigint)
+        WHERE (CAST(:status AS text) IS NULL
+               OR j.status = CAST(:status AS text))
+          AND (CAST(:search AS text) IS NULL
+               OR LOWER(j.title)        LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(j.company_name) LIKE LOWER('%' || CAST(:search AS text) || '%'))
+          AND (CAST(:categoryId AS bigint) IS NULL
+               OR j.category_id = CAST(:categoryId AS bigint))
         """,
         nativeQuery = true)
     Page<Job> adminSearch(
@@ -113,10 +154,15 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     long countByStatus(Job.Status status);
 
-    @Query("SELECT COUNT(j) FROM Job j WHERE j.status = 'PUBLISHED' AND (j.applicationDeadline IS NULL OR j.applicationDeadline >= :today)")
+    @Query("""
+        SELECT COUNT(j) FROM Job j
+        WHERE j.status = 'PUBLISHED'
+          AND (j.applicationDeadline IS NULL OR j.applicationDeadline >= :today)
+        """)
     long countActivePublished(@Param("today") LocalDate today);
 
-    // ── View count increment (native for atomicity) ───────────
+    // ── Atomic counters ───────────────────────────────────────
+
     @Modifying
     @Query(value = "UPDATE jobs SET view_count = view_count + 1 WHERE id = :id", nativeQuery = true)
     void incrementViewCount(@Param("id") Long id);

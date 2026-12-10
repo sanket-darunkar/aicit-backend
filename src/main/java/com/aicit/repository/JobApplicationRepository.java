@@ -19,43 +19,50 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
 
     Optional<JobApplication> findByReferenceNumber(String referenceNumber);
 
-    // ── Full fetch (for detail / export) ─────────────────────
+    // ── Full fetch ────────────────────────────────────────────
     @Query("SELECT a FROM JobApplication a LEFT JOIN FETCH a.job LEFT JOIN FETCH a.institute WHERE a.id = :id")
     Optional<JobApplication> findByIdFetched(@Param("id") Long id);
 
     @Query("SELECT a FROM JobApplication a LEFT JOIN FETCH a.job LEFT JOIN FETCH a.institute WHERE a.referenceNumber = :ref")
     Optional<JobApplication> findByReferenceNumberFetched(@Param("ref") String ref);
+
     // ── Admin search ──────────────────────────────────────────
     @Query(value = """
         SELECT a.* FROM job_applications a
         JOIN jobs j ON a.job_id = j.id
-        WHERE ((:jobId)::bigint  IS NULL OR a.job_id = (:jobId)::bigint)
-          AND ((:status)::text   IS NULL OR a.status = (:status)::text)
-          AND ((:instId)::bigint IS NULL OR a.institute_id = (:instId)::bigint)
-          AND ((:search)::text   IS NULL
-               OR LOWER(a.full_name) LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(a.email)     LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(a.mobile)    LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(a.reference_number) LIKE LOWER('%' || (:search)::text || '%'))
+        WHERE (CAST(:jobId AS bigint) IS NULL
+               OR a.job_id = CAST(:jobId AS bigint))
+          AND (CAST(:status AS text) IS NULL
+               OR a.status = CAST(:status AS text))
+          AND (CAST(:instId AS bigint) IS NULL
+               OR a.institute_id = CAST(:instId AS bigint))
+          AND (CAST(:search AS text) IS NULL
+               OR LOWER(a.full_name)        LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(a.email)            LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(a.mobile)           LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(a.reference_number) LIKE LOWER('%' || CAST(:search AS text) || '%'))
         ORDER BY a.applied_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM job_applications a
-        WHERE ((:jobId)::bigint  IS NULL OR a.job_id = (:jobId)::bigint)
-          AND ((:status)::text   IS NULL OR a.status = (:status)::text)
-          AND ((:instId)::bigint IS NULL OR a.institute_id = (:instId)::bigint)
-          AND ((:search)::text   IS NULL
-               OR LOWER(a.full_name) LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(a.email)     LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(a.mobile)    LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(a.reference_number) LIKE LOWER('%' || (:search)::text || '%'))
+        WHERE (CAST(:jobId AS bigint) IS NULL
+               OR a.job_id = CAST(:jobId AS bigint))
+          AND (CAST(:status AS text) IS NULL
+               OR a.status = CAST(:status AS text))
+          AND (CAST(:instId AS bigint) IS NULL
+               OR a.institute_id = CAST(:instId AS bigint))
+          AND (CAST(:search AS text) IS NULL
+               OR LOWER(a.full_name)        LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(a.email)            LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(a.mobile)           LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(a.reference_number) LIKE LOWER('%' || CAST(:search AS text) || '%'))
         """,
         nativeQuery = true)
     Page<JobApplication> adminSearch(
-            @Param("jobId")  Long    jobId,
-            @Param("status") String  status,
-            @Param("instId") Long    instId,
-            @Param("search") String  search,
+            @Param("jobId")  Long   jobId,
+            @Param("status") String status,
+            @Param("instId") Long   instId,
+            @Param("search") String search,
             Pageable pageable);
 
     // ── Institute dashboard ───────────────────────────────────
@@ -90,20 +97,25 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
             SUM(CASE WHEN a.status = 'INTERVIEW_SCHEDULED' THEN 1 ELSE 0 END) AS interview_scheduled
         FROM job_applications a
         LEFT JOIN institutes i ON a.institute_id = i.id
-        WHERE ((:jobId)::bigint IS NULL OR a.job_id = (:jobId)::bigint)
+        WHERE (CAST(:jobId AS bigint) IS NULL
+               OR a.job_id = CAST(:jobId AS bigint))
         GROUP BY i.name, a.institute_id, a.institute_name_text
         ORDER BY total DESC
         """,
         nativeQuery = true)
     List<Object[]> instituteWiseAnalytics(@Param("jobId") Long jobId);
 
-    // ── Notifications: find applications not yet notified for status ──────
-    @Query("SELECT a FROM JobApplication a WHERE a.status = :status AND (a.lastNotifiedStatus IS NULL OR a.lastNotifiedStatus <> :statusStr)")
+    // ── Notification tracking ─────────────────────────────────
+    @Query("""
+        SELECT a FROM JobApplication a
+        WHERE a.status = :status
+          AND (a.lastNotifiedStatus IS NULL OR a.lastNotifiedStatus <> :statusStr)
+        """)
     List<JobApplication> findUnnotifiedForStatus(
             @Param("status")    JobApplication.Status status,
             @Param("statusStr") String statusStr);
 
-    // ── All applications for a job (for export) ───────────────
+    // ── Export ────────────────────────────────────────────────
     @Query("SELECT a FROM JobApplication a LEFT JOIN FETCH a.institute WHERE a.job.id = :jobId ORDER BY a.appliedAt DESC")
     List<JobApplication> findAllByJobIdForExport(@Param("jobId") Long jobId);
 }

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -18,17 +19,9 @@ public interface InstituteRepository extends JpaRepository<Institute, Long> {
     boolean existsByInstituteCode(String code);
     long countByStatus(Institute.Status status);
 
-    // ── Dashboard status breakdown (single GROUP BY instead of N count queries) ──
-    /** Institutes per status. Returns [status, count] rows. */
     @Query("SELECT i.status, COUNT(i) FROM Institute i GROUP BY i.status")
-    java.util.List<Object[]> countGroupByStatus();
+    List<Object[]> countGroupByStatus();
 
-    /**
-     * Highest numeric suffix currently used by any AICIT-INST-#### code.
-     * Used to generate the next code safely — count() is unsafe because it
-     * breaks once any institute has been deleted (rows < max suffix), which
-     * caused duplicate-key errors on registration. Returns 0 when none exist.
-     */
     @Query(value = """
         SELECT COALESCE(MAX(CAST(SUBSTRING(institute_code FROM '[0-9]+$') AS INTEGER)), 0)
         FROM institutes
@@ -38,20 +31,22 @@ public interface InstituteRepository extends JpaRepository<Institute, Long> {
 
     @Query(value = """
         SELECT * FROM institutes i
-        WHERE ((:status)::text IS NULL OR i.status = (:status)::text)
-          AND ((:search)::text IS NULL
-               OR LOWER(i.name) LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(i.contact_email) LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(COALESCE(i.city,'')) LIKE LOWER('%' || (:search)::text || '%'))
+        WHERE (CAST(:status AS text) IS NULL
+               OR i.status = CAST(:status AS text))
+          AND (CAST(:search AS text) IS NULL
+               OR LOWER(i.name)          LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(i.contact_email) LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(COALESCE(i.city,'')) LIKE LOWER('%' || CAST(:search AS text) || '%'))
         ORDER BY i.created_at DESC
         """,
         countQuery = """
         SELECT COUNT(*) FROM institutes i
-        WHERE ((:status)::text IS NULL OR i.status = (:status)::text)
-          AND ((:search)::text IS NULL
-               OR LOWER(i.name) LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(i.contact_email) LIKE LOWER('%' || (:search)::text || '%')
-               OR LOWER(COALESCE(i.city,'')) LIKE LOWER('%' || (:search)::text || '%'))
+        WHERE (CAST(:status AS text) IS NULL
+               OR i.status = CAST(:status AS text))
+          AND (CAST(:search AS text) IS NULL
+               OR LOWER(i.name)          LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(i.contact_email) LIKE LOWER('%' || CAST(:search AS text) || '%')
+               OR LOWER(COALESCE(i.city,'')) LIKE LOWER('%' || CAST(:search AS text) || '%'))
         """,
         nativeQuery = true)
     Page<Institute> findByFilters(
