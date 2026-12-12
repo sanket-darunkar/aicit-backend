@@ -791,10 +791,9 @@ public class BatchCertificateServiceImpl implements BatchCertificateService {
         return String.format("BATCH-%d-%06d", LocalDate.now().getYear(), seq);
     }
 
-    /** Atomic, race-safe certificate number via DB sequence. */
+    /** Race-safe certificate number via SecureRandom with DB-level uniqueness guarantee. */
     private String generateUniqueCertNumber() {
-        long seq = sequenceRepository.nextVal("cert_number_seq");
-        return certNumGenerator.generate(seq);
+        return certNumGenerator.generate();
     }
 
     private List<ParsedRow> parseCsv(MultipartFile file) {

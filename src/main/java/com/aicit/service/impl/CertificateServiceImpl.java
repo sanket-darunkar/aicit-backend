@@ -39,7 +39,6 @@ public class CertificateServiceImpl implements CertificateService {
     private final InstituteUserRepository        instituteUserRepository;
     private final PdfGeneratorService            pdfGenerator;
     private final CertificateNumberGenerator     certNumGenerator;
-    private final SequenceRepository             sequenceRepository;
     private final EmailService                   emailService;
     private final AuditLogService                auditLogService;
 
@@ -167,10 +166,15 @@ public class CertificateServiceImpl implements CertificateService {
         String certNumber;
         if (StringUtils.hasText(req.getCustomCertNumber())) {
             String custom = req.getCustomCertNumber().trim().toUpperCase();
-            // Format validation: AICIT-YYYY-XXXXXX
-            if (!custom.matches("^AICIT-\\d{4}-\\d{6}$")) {
+            // Accept both formats:
+            //   New: 2 uppercase letters (no O/I) + 6 digits  — e.g. RX784291
+            //   Legacy: AICIT-YYYY-XXXXXX                     — e.g. AICIT-2026-000042
+            if (!custom.matches("^[A-HJ-NP-Z]{2}\\d{6}$")
+                    && !custom.matches("^AICIT-\\d{4}-\\d{6}$")) {
                 throw new IllegalStateException(
-                    "Invalid certificate number format. Expected: AICIT-YYYY-XXXXXX (e.g. AICIT-2026-000042)");
+                    "Invalid certificate number format. "
+                    + "Expected new format: 2 letters + 6 digits (e.g. RX784291), "
+                    + "or legacy format: AICIT-YYYY-XXXXXX (e.g. AICIT-2026-000042).");
             }
             // Uniqueness check
             if (certificateRepository.findByCertificateNumber(custom).isPresent()) {
@@ -363,9 +367,8 @@ public class CertificateServiceImpl implements CertificateService {
         catch (IllegalArgumentException e) { return null; }
     }
 
-    /** Atomic, race-safe certificate number via DB sequence — mirrors BatchCertificateServiceImpl. */
+    /** Race-safe certificate number via SecureRandom with DB-level uniqueness guarantee. */
     private String generateUniqueCertNumber() {
-        long seq = sequenceRepository.nextVal("cert_number_seq");
-        return certNumGenerator.generate(seq);
+        return certNumGenerator.generate();
     }
 }
